@@ -27,3 +27,38 @@ generator.
 
 **Not yet verified:** the test suites haven't been run yet. The owner works with builds deferred
 until a verification pass, and this machine has no Docker or local Postgres yet.
+
+## 2026-11-29 — Plans 2–9
+
+Built in one long session, plan by plan, each committed separately: report imports and the
+column mapper with the provider layer and eval harness (2), reconciliation and the exceptions
+queue (3), RR 16-2023 and 2307s (4), the copilot with RAG, safe text-to-SQL, MCP and feedback (5),
+forecast, capacity and lender sharing (6), product matching (7), live connectors and the job
+queue (8), and Xero (9).
+
+**Decisions made while building, with reasons:**
+- *Taxes before connectors.* Connectors can only be checked against the owner's test accounts;
+  taxes are self-contained and the most PH-specific part. Plans are numbered in build order.
+- *Verified a fact before encoding it.* RR 16-2023's effective date was checked against KPMG and
+  PwC summaries (2024-01-11; RMC 8-2024 gave platforms 90 days from 2024-01-15) and the rule's
+  `effective_from` corrected from an assumed 2024-01-01.
+- *Provider-neutral tool calling.* Native tool-calling APIs differ by provider; the agent asks
+  for one schema-validated step at a time through the same `complete_json` every feature uses,
+  so Ollama, Gemini and Claude all work, and a scripted fake provider can test the loop.
+- *statsforecast as an optional group.* It pulls numba, too heavy for a 0.5 GiB container. The
+  nightly job precomputes forecasts; the API falls back to a labeled baseline.
+- *Read-only role hardening.* The copilot's role lost access to every `kita` table except
+  through `copilot.*` security-invoker views, and to channel credentials by column grants.
+- *Event keys shared with the importer.* The generator's event keys were changed to the
+  importer's `{order}:{type}` scheme, so importing a platform report over the demo ledger finds
+  the existing events instead of double-counting them.
+
+**Caught while writing:** a savepoint rollback already undoes `SET LOCAL`, so resetting roles in
+a `finally` after a failed query would itself fail on the aborted savepoint; reports quoting
+"buyer" in their own disclaimer would trip the no-buyer-data test; marketplace listings matched
+by SKU would have been double-counted on the Products page.
+
+**Not yet verified:** nothing above has been run. The first verification pass needs Docker (or
+Postgres 17 with pgvector), `uv sync`, `npm install`, then `make test`, `make lint` and a
+browser check of every page. External APIs (PayMongo, Xendit, Shopify, Xero, Gemini) are written
+from their public docs and are unverified until the owner's test accounts exist.
