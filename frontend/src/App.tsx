@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthProvider";
 import { AppShell } from "./layout/AppShell";
 import { Channels } from "./pages/Channels";
+import { Copilot } from "./pages/Copilot";
 import { Exceptions } from "./pages/Exceptions";
 import { Ledger } from "./pages/Ledger";
 import { Login } from "./pages/Login";
@@ -29,6 +30,7 @@ export default function App() {
         <Route path="payouts" element={<Payouts />} />
         <Route path="exceptions" element={<Exceptions />} />
         <Route path="taxes" element={<Taxes />} />
+        <Route path="copilot" element={<Copilot />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

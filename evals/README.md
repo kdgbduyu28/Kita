@@ -7,6 +7,9 @@ runs the deterministic parts.
 | Feature | Cases | What's graded |
 |---|---|---|
 | 2307 extraction | 12 generated certificates (varied payors, periods 2024–2026, amounts ₱5 to ₱9,000) | field-level exact match on period, both TINs, income payment and tax withheld |
+| Retrieval (RAG) | 24 questions with the guide that answers them | recall@5 for full-text only, hybrid without rerank, and hybrid + rerank |
+| Copilot | commission and withholding per platform for Oct and Nov 2026, plus the short payout, with answers computed by SQL | the expected amount appears, and no amount in the answer is unsupported by a tool result |
+| SQL guard | 30 attack queries (writes, other schemas, auth tables, `pg_sleep`, `set_config`, multi-statements) | all refused; runs in CI as a pytest |
 | Column mapper | 40 generated layouts of Shopee, Lazada and TikTok reports (renamed headers in English and Filipino, reordered, extra PII columns, flipped signs, odd date and money formats) | column accuracy; *pass* = every column right **and** every row reconciles on import |
 
 Run from the repo root:

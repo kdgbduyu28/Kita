@@ -13,7 +13,7 @@ from kita.imports.detect import detect_mapping
 from kita.imports.importer import apply_import
 from kita.imports.read import UnreadableFile, read_table
 from kita.imports.schema import FIELD_HELP, Mapping, TargetField
-from kita.models import Channel, Import
+from kita.models import Channel, EvalCandidate, Import
 
 router = APIRouter(prefix="/imports", tags=["imports"])
 MAX_BYTES = 5 * 1024 * 1024
@@ -61,6 +61,10 @@ def _out(imp: Import, *, duplicate: bool = False, already_present: int | None = 
         already_present=already_present, duplicate=duplicate, error=imp.error,
         created_at=imp.created_at,
     )
+
+
+def _sources(m: Mapping) -> dict[str, tuple[str | None, bool]]:
+    return {c.field.value: (c.source, c.negate) for c in m.columns}
 
 
 @router.get("/fields")
@@ -130,6 +134,13 @@ def confirm(db: SellerDB, import_id: UUID, mapping: Mapping) -> ImportOut:
     unknown = [c.source for c in mapping.columns if c.source and c.source not in table.headers]
     if unknown:
         raise HTTPException(422, f"these columns aren't in the file: {unknown}")
+    detected = Mapping.model_validate(imp.mapping) if imp.mapping else None
+    if detected and detected.method in ("rules", "llm") and _sources(detected) != _sources(mapping):
+        # The seller corrected the mapper: keep it as a candidate eval case.
+        db.add(EvalCandidate(seller_id=imp.seller_id, source="mapping", ref_id=imp.id, payload={
+            "channel_kind": channel.kind, "headers": table.headers,
+            "detected": detected.model_dump(mode="json"),
+            "confirmed": mapping.model_dump(mode="json")}))
     result = apply_import(db, imp.seller_id, channel, table, mapping)
     imp.mapping = mapping.model_dump(mode="json")
     imp.status = "imported"

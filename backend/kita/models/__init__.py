@@ -9,6 +9,7 @@ from kita.models.ledger import (
     Payout,
     Product,
 )
+from kita.models.copilot import CopilotMessage, EvalCandidate, MCPToken, RagChunk, RagDocument
 from kita.models.imports import ColumnMappingRow, Import, LLMCall
 from kita.models.recon import ExceptionRow, PayoutDepositMatch
 from kita.models.rules import Rule
@@ -23,14 +24,19 @@ __all__ = [
     "ExceptionRow",
     "PayoutDepositMatch",
     "ColumnMappingRow",
+    "CopilotMessage",
+    "EvalCandidate",
     "Import",
     "LLMCall",
+    "MCPToken",
     "Listing",
     "MoneyEvent",
     "Order",
     "OrderLine",
     "Payout",
     "Product",
+    "RagChunk",
+    "RagDocument",
     "Rule",
     "Seller",
     "TaxCertificate",

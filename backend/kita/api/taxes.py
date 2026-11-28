@@ -11,7 +11,7 @@ from kita.ai.router import AllRoutesFailed, routes_for
 from kita.auth.deps import CurrentUser, SellerDB
 from kita.domain.reconciliation import ledger_as_of
 from kita.domain.withholding import withholding_summary
-from kita.models import Channel, TaxCertificate
+from kita.models import Channel, EvalCandidate, TaxCertificate
 from kita.timeutil import manila_today
 
 router = APIRouter(prefix="/taxes", tags=["taxes"])
@@ -134,8 +134,14 @@ def confirm_certificate(db: SellerDB, cert_id: UUID, body: ConfirmIn) -> Certifi
     cert.atc = body.atc
     cert.income_payment_centavos = body.income_payment
     cert.tax_withheld_centavos = body.tax_withheld
-    if cert.method == "llm" and cert.extraction.get("tax_withheld_centavos") != body.tax_withheld:
+    if cert.method == "llm" and (
+        cert.extraction.get("tax_withheld_centavos") != body.tax_withheld
+        or cert.extraction.get("period") != body.period
+    ):
         cert.extraction = {**cert.extraction, "corrected_by_seller": True}
+        db.add(EvalCandidate(seller_id=cert.seller_id, source="certificate", ref_id=cert.id,
+                             payload={"extracted": cert.extraction,
+                                      "confirmed": body.model_dump(mode="json")}))
     cert.status = "confirmed"
     db.flush()
     return _out(cert)

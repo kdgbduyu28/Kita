@@ -8,7 +8,7 @@ const TABS: { label: string; to?: string }[] = [
   { label: "Exceptions", to: "/exceptions" },
   { label: "Taxes", to: "/taxes" },
   { label: "Forecast" },
-  { label: "Copilot" },
+  { label: "Copilot", to: "/copilot" },
   { label: "Channels", to: "/channels" },
   { label: "Share" },
 ];

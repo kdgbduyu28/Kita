@@ -141,3 +141,13 @@ export interface CertificateOut {
   status: "needs_review" | "confirmed";
   extraction: { needs_review?: string[]; notes?: string[]; confidence?: Record<string, number> };
 }
+
+export interface AnswerOut {
+  message_id: string;
+  text: string;
+  citations: { ref: string; label: string }[];
+  unsupported_amounts: string[];
+  route: string | null;
+  steps: { tool: string; args: Record<string, unknown>; ok: boolean; preview: string }[];
+  cached: boolean;
+}

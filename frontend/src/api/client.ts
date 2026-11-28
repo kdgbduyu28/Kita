@@ -22,6 +22,8 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
     const csrf = readCookie("kita_csrf");
     if (csrf) headers.set("X-CSRF-Token", decodeURIComponent(csrf));
   }
+  const claudeKey = sessionStorage.getItem("kita_claude_key");
+  if (claudeKey && method === "POST") headers.set("X-Claude-Key", claudeKey);
   const res = await fetch(`/api/v1${path}`, { ...init, method, headers, credentials: "same-origin" });
   if (res.status === 204) return undefined as T;
   const body = await res.json().catch(() => ({}));

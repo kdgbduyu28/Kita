@@ -35,7 +35,10 @@ jobs:
         working-directory: backend
         env:
           KITA_DATABASE_URL: ${{ secrets.KITA_DATABASE_URL }}
-        run: uv sync --no-dev && uv run alembic upgrade head
+        run: |
+          uv sync --no-dev
+          uv run alembic upgrade head
+          uv run --group ingest python -m kita.rag.ingest
       - uses: azure/login@v2
         with:
           client-id: ${{ secrets.AZURE_CLIENT_ID }}
