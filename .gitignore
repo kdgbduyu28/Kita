@@ -1,0 +1,17 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.hypothesis/
+# Node
+node_modules/
+dist/
+.wrangler/
+# Env
+.env
+.env.*
+!.env.example
+.DS_Store

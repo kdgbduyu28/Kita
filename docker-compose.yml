@@ -1,0 +1,17 @@
+# Local Postgres matching Supabase (Postgres 17 + pgvector).
+services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: kita
+      POSTGRES_PASSWORD: kita
+      POSTGRES_DB: kita
+    ports: ["5433:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kita"]
+      interval: 2s
+      retries: 20
+    volumes:
+      - kita-pgdata:/var/lib/postgresql/data
+volumes:
+  kita-pgdata:

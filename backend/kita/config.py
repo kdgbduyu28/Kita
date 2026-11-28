@@ -1,0 +1,21 @@
+"""Runtime settings, read from KITA_* environment variables (or backend/.env)."""
+
+from functools import lru_cache
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_prefix="KITA_", env_file=".env", extra="ignore")
+
+    database_url: str = "postgresql+psycopg://kita:kita@localhost:5433/kita"
+    secret_key: str = "dev-only-change-me"
+    cookie_secure: bool = True
+    demo_seller_slug: str = "lakbay-bags"
+    demo_user_email: str = "demo@kita.local"
+    internal_secret: str = ""
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
