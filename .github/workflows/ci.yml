@@ -1,0 +1,60 @@
+# Lint, type-check and test the API against a real Postgres; test, type-check and build the web app.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: kita
+          POSTGRES_PASSWORD: kita
+          POSTGRES_DB: kita
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kita"
+          --health-interval 2s
+          --health-retries 20
+    env:
+      KITA_DATABASE_URL: postgresql+psycopg://kita:kita@localhost:5432/kita
+      KITA_COOKIE_SECURE: "false"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --python 3.12
+      - name: Lint
+        run: uv run ruff check .
+      - name: Types
+        run: uv run mypy kita
+      - name: Migrations apply cleanly
+        run: uv run alembic upgrade head
+      - name: Tests
+        run: uv run pytest
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - name: Tests
+        run: npm test
+      - name: Typecheck and build
+        run: npm run build

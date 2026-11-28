@@ -1,0 +1,55 @@
+# Build the API image, migrate Supabase, and roll the Azure Container App to the new image.
+name: Deploy API
+
+on:
+  workflow_run:
+    workflows: [CI]
+    branches: [main]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write # Azure OIDC login, no stored Azure password
+
+jobs:
+  deploy:
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    env:
+      IMAGE: ghcr.io/${{ github.repository_owner }}/kita-api:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and push image
+        run: |
+          docker build -t "$IMAGE" backend
+          docker push "$IMAGE"
+      - uses: astral-sh/setup-uv@v6
+      - name: Migrate database
+        working-directory: backend
+        env:
+          KITA_DATABASE_URL: ${{ secrets.KITA_DATABASE_URL }}
+        run: uv sync --no-dev && uv run alembic upgrade head
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - name: Roll out
+        run: az containerapp update --name kita-api --resource-group kita --image "$IMAGE"
+      - name: Health check
+        env:
+          API_ORIGIN: ${{ secrets.API_ORIGIN }}
+        run: |
+          for i in $(seq 1 24); do
+            if curl -fsS "$API_ORIGIN/api/v1/health"; then exit 0; fi
+            sleep 5
+          done
+          echo "API never became healthy" >&2
+          exit 1

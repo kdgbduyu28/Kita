@@ -1,0 +1,52 @@
+// Mirrors backend/kita/api/schemas.py. Amounts are integer centavos.
+export interface SellerOut { id: string; name: string; slug: string }
+export interface MeOut { user_id: string; email: string; is_demo: boolean; seller: SellerOut }
+
+export interface ChannelOut { id: string; kind: string; display_name: string; status: string }
+export interface ChannelAmount { channel_id: string; kind: string; display_name: string; amount: number }
+
+export interface OverviewOut {
+  month: string;
+  gross_sales: number;
+  seller_vouchers: number;
+  commission: number;
+  fees: number;
+  shipping: number;
+  refunds: number;
+  withholding: number;
+  other: number;
+  net: number;
+  received: number;
+  owed_by_channel: ChannelAmount[];
+  latest_month_with_data: string | null;
+}
+
+export interface EventOut {
+  id: string;
+  occurred_on: string;
+  channel_id: string;
+  channel_kind: string;
+  type: string;
+  amount: number;
+  order_id: string | null;
+  order_external_id: string | null;
+  payout_id: string | null;
+}
+export interface EventPage { items: EventOut[]; next_cursor: string | null }
+
+export interface OrderDetailOut {
+  id: string;
+  external_id: string;
+  channel_kind: string;
+  placed_at: string;
+  placed_on: string;
+  delivered_on: string | null;
+  completed_on: string | null;
+  status: string;
+  payment_method: string;
+  gross: number;
+  platform_voucher: number;
+  lines: { title: string; sku: string; qty: number; unit_price: number }[];
+  events: EventOut[];
+  payouts: { id: string; external_id: string; paid_on: string; amount: number; destination: string }[];
+}

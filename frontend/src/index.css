@@ -1,0 +1,28 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+body {
+  @apply bg-stone-50 text-stone-900 antialiased;
+}
+
+@layer components {
+  .card {
+    @apply rounded-xl bg-white p-4 shadow-sm ring-1 ring-stone-900/5;
+  }
+  .field {
+    @apply rounded-md border border-stone-300 bg-white px-2 py-1.5 text-sm;
+  }
+  .muted {
+    @apply text-stone-500;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center rounded-md px-4 py-2 text-sm font-medium disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-kita-600 text-white hover:bg-kita-700;
+  }
+  .btn-ghost {
+    @apply btn text-stone-700 ring-1 ring-stone-300 hover:bg-stone-100;
+  }
+}

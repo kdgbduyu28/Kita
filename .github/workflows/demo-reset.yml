@@ -1,0 +1,22 @@
+# Rebuild the demo seller every night. This also keeps Supabase's free project from pausing.
+name: Nightly demo reset
+
+on:
+  schedule:
+    - cron: "0 19 * * *" # 03:00 Asia/Manila
+  workflow_dispatch:
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - run: uv sync --no-dev
+      - name: Reset demo
+        env:
+          KITA_DATABASE_URL: ${{ secrets.KITA_DATABASE_URL }}
+        run: uv run python -m kita.demo.reset
