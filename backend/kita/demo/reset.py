@@ -23,6 +23,9 @@ def reset_demo(seed: int = 7) -> tuple[UUID, dict[str, int]]:
         seller_id = db.execute(text("SELECT current_setting('kita.seller_id')::uuid")).scalar_one()
         recon = run_reconciliation(db, seller_id, as_of=truth.end)
         counts["exceptions"] = recon.created
+        from kita.domain.forecast import compute, store
+
+        counts["forecasts"] = store(db, seller_id, compute(db))
     return seller_id, counts
 
 

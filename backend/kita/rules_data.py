@@ -62,6 +62,11 @@ RULES: tuple[RuleSpec, ...] = (
         "RR 16-2023: the tax base is one-half of the gross remittance",
         False,
     ),
+    # Illustrative borrowing-capacity constants (loaded by migration 0008).
+    _fee("capacity.advance_rate", "0.30", "Share of verified monthly cash a lender might advance"),
+    _fee("capacity.term_months", "6", "Illustrative loan term in months"),
+    _fee("capacity.stability_floor", "0.5", "Lowest stability haircut"),
+    _fee("capacity.history_months", "6", "Months of verified deposits used"),
 )
 
 

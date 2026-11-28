@@ -56,6 +56,7 @@ def upgrade() -> None:
                 "illustrative": r.illustrative,
             }
             for r in RULES
+            if not r.key.startswith("capacity.")  # added later, in 0008
         ],
     )
 

@@ -7,10 +7,10 @@ const TABS: { label: string; to?: string }[] = [
   { label: "Payouts", to: "/payouts" },
   { label: "Exceptions", to: "/exceptions" },
   { label: "Taxes", to: "/taxes" },
-  { label: "Forecast" },
+  { label: "Forecast", to: "/forecast" },
   { label: "Copilot", to: "/copilot" },
   { label: "Channels", to: "/channels" },
-  { label: "Share" },
+  { label: "Share", to: "/share" },
 ];
 
 export function AppShell() {

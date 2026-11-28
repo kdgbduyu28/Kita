@@ -19,4 +19,6 @@ jobs:
       - name: Reset demo
         env:
           KITA_DATABASE_URL: ${{ secrets.KITA_DATABASE_URL }}
-        run: uv run python -m kita.demo.reset
+        run: |
+          uv run python -m kita.demo.reset
+          uv run --group forecast python -m kita.domain.forecast

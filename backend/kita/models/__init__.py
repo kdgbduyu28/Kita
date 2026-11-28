@@ -1,4 +1,5 @@
 from kita.models.base import Base
+from kita.models.lender import Forecast, ShareLink, ShareView
 from kita.models.ledger import (
     BankTransaction,
     Channel,
@@ -22,6 +23,7 @@ __all__ = [
     "Base",
     "Channel",
     "ExceptionRow",
+    "Forecast",
     "PayoutDepositMatch",
     "ColumnMappingRow",
     "CopilotMessage",
@@ -39,6 +41,8 @@ __all__ = [
     "RagDocument",
     "Rule",
     "Seller",
+    "ShareLink",
+    "ShareView",
     "TaxCertificate",
     "User",
 ]

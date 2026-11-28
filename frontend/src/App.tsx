@@ -4,14 +4,25 @@ import { AppShell } from "./layout/AppShell";
 import { Channels } from "./pages/Channels";
 import { Copilot } from "./pages/Copilot";
 import { Exceptions } from "./pages/Exceptions";
+import { Forecast } from "./pages/Forecast";
 import { Ledger } from "./pages/Ledger";
+import { LenderReportPage } from "./pages/LenderReport";
 import { Login } from "./pages/Login";
 import { Overview } from "./pages/Overview";
 import { Payouts } from "./pages/Payouts";
+import { Share } from "./pages/Share";
 import { Taxes } from "./pages/Taxes";
 
 export default function App() {
   const { me, loading } = useAuth();
+  // The lender report is public: no sign-in, no app shell.
+  if (window.location.pathname.startsWith("/r/")) {
+    return (
+      <Routes>
+        <Route path="/r/:token" element={<LenderReportPage />} />
+      </Routes>
+    );
+  }
   if (loading) return <div className="p-8 muted">Loading…</div>;
   if (!me) {
     return (
@@ -31,6 +42,8 @@ export default function App() {
         <Route path="exceptions" element={<Exceptions />} />
         <Route path="taxes" element={<Taxes />} />
         <Route path="copilot" element={<Copilot />} />
+        <Route path="forecast" element={<Forecast />} />
+        <Route path="share" element={<Share />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

@@ -151,3 +151,45 @@ export interface AnswerOut {
   steps: { tool: string; args: Record<string, unknown>; ok: boolean; preview: string }[];
   cached: boolean;
 }
+
+export interface ForecastWeek { week_start: string; p10: number; p50: number; p90: number }
+export interface ForecastOut {
+  total: ForecastWeek[];
+  channels: { channel_id: string | null; channel_name: string; model: string; mape: number | null; weeks: ForecastWeek[] }[];
+  precomputed: boolean;
+}
+export interface CapacityOut {
+  months: [string, number][];
+  verified_monthly_cash: number;
+  stability: number;
+  reliability: number;
+  capacity: number;
+  lines: { label: string; value: string; explanation: string }[];
+  enough_history: boolean;
+  disclaimer: string;
+}
+export interface ShareOut {
+  id: string;
+  label: string;
+  months: number;
+  include_forecast: boolean;
+  expires_at: string;
+  revoked: boolean;
+  views: number;
+  last_viewed_at: string | null;
+  url: string | null;
+}
+export interface LenderReport {
+  seller_name: string;
+  generated_at: string;
+  expires_at: string;
+  as_of: string;
+  data_sources: { channel: string; kind: string; last_activity: string | null }[];
+  verified_months: [string, number][];
+  payout_reliability: number;
+  returns_rate: number;
+  open_payout_problems: number;
+  capacity: CapacityOut;
+  forecast_13_weeks: { p10: number; p50: number; p90: number } | null;
+  notes: string[];
+}

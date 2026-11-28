@@ -31,6 +31,9 @@ dependencies = [
 [dependency-groups]
 # Only needed to (re)build the RAG corpus: `uv run --group ingest python -m kita.rag.ingest`.
 ingest = ["llama-index-core>=0.12"]
+# Heavy (numba); used by the nightly job to precompute forecasts, not by the API container.
+forecast = ["statsforecast>=2.0", "pandas>=2.2"]
+bigquery = ["google-cloud-bigquery>=3.27"]
 dev = [
     "pytest>=8.3",
     "hypothesis>=6.120",
