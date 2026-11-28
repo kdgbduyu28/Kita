@@ -9,6 +9,7 @@ from kita.config import get_settings
 from kita.db import system_session
 from kita.demo.generate import generate
 from kita.demo.seed import delete_demo, seed_demo
+from kita.domain.reconciliation import run_reconciliation
 
 
 def reset_demo(seed: int = 7) -> tuple[UUID, dict[str, int]]:
@@ -20,6 +21,8 @@ def reset_demo(seed: int = 7) -> tuple[UUID, dict[str, int]]:
         delete_demo(db, [truth.slug])
         counts = seed_demo(db, truth, settings)
         seller_id = db.execute(text("SELECT current_setting('kita.seller_id')::uuid")).scalar_one()
+        recon = run_reconciliation(db, seller_id, as_of=truth.end)
+        counts["exceptions"] = recon.created
     return seller_id, counts
 
 

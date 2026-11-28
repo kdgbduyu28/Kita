@@ -2,9 +2,11 @@ import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthProvider";
 import { AppShell } from "./layout/AppShell";
 import { Channels } from "./pages/Channels";
+import { Exceptions } from "./pages/Exceptions";
 import { Ledger } from "./pages/Ledger";
 import { Login } from "./pages/Login";
 import { Overview } from "./pages/Overview";
+import { Payouts } from "./pages/Payouts";
 
 export default function App() {
   const { me, loading } = useAuth();
@@ -23,6 +25,8 @@ export default function App() {
         <Route index element={<Overview />} />
         <Route path="ledger" element={<Ledger />} />
         <Route path="channels" element={<Channels />} />
+        <Route path="payouts" element={<Payouts />} />
+        <Route path="exceptions" element={<Exceptions />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

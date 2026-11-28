@@ -16,6 +16,7 @@ const base: OverviewOut = {
   received: 139_405,
   owed_by_channel: [],
   latest_month_with_data: "2026-11",
+  open_exceptions: 0,
 };
 
 describe("toWaterfallSteps", () => {

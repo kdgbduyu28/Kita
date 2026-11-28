@@ -20,6 +20,7 @@ const NOV: OverviewOut = {
   received: 139_405,
   owed_by_channel: [{ channel_id: "c1", kind: "shopee", display_name: "Shopee", amount: 40_500 }],
   latest_month_with_data: "2026-11",
+  open_exceptions: 0,
 };
 
 it("shows totals and what is still owed", async () => {

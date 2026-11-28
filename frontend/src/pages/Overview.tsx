@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link, useSearchParams } from "react-router-dom";
 import { api, query } from "../api/client";
 import type { OverviewOut } from "../api/types";
 import { MonthPicker } from "../components/MonthPicker";
@@ -65,7 +65,14 @@ export function Overview() {
             </ul>
           )}
         </section>
-        <ComingSoon title="Exceptions" body="Short payouts, stuck COD remittances and missing refunds, found automatically." />
+        <section className="card">
+          <h2 className="font-medium">Exceptions</h2>
+          <p className="mt-1 text-3xl font-semibold tabular-nums">{data.open_exceptions}</p>
+          <p className="text-sm muted">open problems found by reconciliation</p>
+          <Link to="/exceptions" className="mt-2 inline-block text-sm text-kita-700 hover:underline">
+            Review them →
+          </Link>
+        </section>
         <ComingSoon title="BIR 2307 certificates" body="Withholding by platform and quarter, and which certificates are missing." />
       </div>
     </div>

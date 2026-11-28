@@ -7,7 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from kita.api.schemas import ChannelAmount, OverviewOut
-from kita.models import Channel, MoneyEvent, Payout
+from kita.models import Channel, ExceptionRow, MoneyEvent, Payout
 from kita.models.enums import EventType
 
 BUCKETS: dict[str, tuple[EventType, ...]] = {
@@ -59,6 +59,9 @@ def month_overview(db: Session, month: date) -> OverviewOut:
         .order_by(owed_sum.desc())
     ).all()
     latest = db.scalar(select(func.max(MoneyEvent.occurred_on)))
+    open_exceptions = db.scalar(
+        select(func.count()).select_from(ExceptionRow).where(ExceptionRow.status == "open")
+    )
 
     return OverviewOut(
         month=f"{first:%Y-%m}",
@@ -70,4 +73,5 @@ def month_overview(db: Session, month: date) -> OverviewOut:
             for r in owed_rows
         ],
         latest_month_with_data=f"{latest:%Y-%m}" if latest else None,
+        open_exceptions=int(open_exceptions or 0),
     )

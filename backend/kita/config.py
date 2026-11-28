@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen3:8b"
     gemini_api_key: str = ""
     gemini_model: str = "gemini-2.5-flash"
+    webhook_url: str = ""
+    webhook_secret: str = ""
 
 
 @lru_cache

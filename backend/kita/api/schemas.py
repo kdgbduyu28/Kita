@@ -34,6 +34,7 @@ class OverviewOut(BaseModel):
     received: int
     owed_by_channel: list[ChannelAmount]
     latest_month_with_data: str | None
+    open_exceptions: int = 0
 
 
 class EventOut(BaseModel):

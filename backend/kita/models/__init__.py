@@ -10,6 +10,7 @@ from kita.models.ledger import (
     Product,
 )
 from kita.models.imports import ColumnMappingRow, Import, LLMCall
+from kita.models.recon import ExceptionRow, PayoutDepositMatch
 from kita.models.rules import Rule
 from kita.models.tenancy import AuthSession, Seller, User
 
@@ -18,6 +19,8 @@ __all__ = [
     "BankTransaction",
     "Base",
     "Channel",
+    "ExceptionRow",
+    "PayoutDepositMatch",
     "ColumnMappingRow",
     "Import",
     "LLMCall",

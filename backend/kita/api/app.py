@@ -13,7 +13,7 @@ def create_app() -> FastAPI:
 
     app.include_router(root)
 
-    from kita.api import demo_files, imports, ledger, overview
+    from kita.api import demo_files, imports, ledger, overview, recon
     from kita.auth import routes as auth_routes
 
     app.include_router(auth_routes.router, prefix="/api/v1")
@@ -21,6 +21,7 @@ def create_app() -> FastAPI:
     app.include_router(ledger.router, prefix="/api/v1")
     app.include_router(imports.router, prefix="/api/v1")
     app.include_router(demo_files.router, prefix="/api/v1")
+    app.include_router(recon.router, prefix="/api/v1")
     return app
 
 

@@ -1,0 +1,46 @@
+{
+  "name": "Kita: email me about payout problems",
+  "nodes": [
+    {
+      "parameters": { "httpMethod": "POST", "path": "kita-exceptions", "responseMode": "onReceived", "options": { "rawBody": true } },
+      "name": "Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [0, 0]
+    },
+    {
+      "parameters": {
+        "jsCode": "const crypto = require('crypto');\nconst item = $input.first();\nconst raw = Buffer.from(item.binary?.data?.data ?? '', 'base64');\nconst body = raw.length ? raw : Buffer.from(JSON.stringify(item.json.body));\nconst expected = 'sha256=' + crypto.createHmac('sha256', $env.KITA_WEBHOOK_SECRET).update(body).digest('hex');\nif (item.json.headers['x-kita-signature'] !== expected) return [];\nreturn JSON.parse(body.toString()).items.map(x => ({ json: x }));"
+      },
+      "name": "Verify signature",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 0]
+    },
+    {
+      "parameters": {
+        "conditions": { "string": [{ "value1": "={{ $json.severity }}", "value2": "high" }] }
+      },
+      "name": "High severity only",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 1,
+      "position": [440, 0]
+    },
+    {
+      "parameters": {
+        "toEmail": "={{ $env.KITA_ALERT_EMAIL }}",
+        "subject": "=Kita: {{ $json.title }}",
+        "text": "={{ $json.explanation }}\n\nOpen Kita to review: {{ $json.url }}"
+      },
+      "name": "Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2,
+      "position": [660, -20]
+    }
+  ],
+  "connections": {
+    "Webhook": { "main": [[{ "node": "Verify signature", "type": "main", "index": 0 }]] },
+    "Verify signature": { "main": [[{ "node": "High severity only", "type": "main", "index": 0 }]] },
+    "High severity only": { "main": [[{ "node": "Email", "type": "main", "index": 0 }], []] }
+  }
+}

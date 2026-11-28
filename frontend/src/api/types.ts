@@ -19,6 +19,7 @@ export interface OverviewOut {
   received: number;
   owed_by_channel: ChannelAmount[];
   latest_month_with_data: string | null;
+  open_exceptions: number;
 }
 
 export interface EventOut {
@@ -80,3 +81,36 @@ export interface ImportOut {
 }
 export interface FieldInfo { field: string; help: string }
 export interface SampleFile { name: string; channel_kind: string; description: string }
+
+export interface ExceptionOut {
+  id: string;
+  kind: string;
+  severity: "high" | "medium" | "low";
+  status: "open" | "resolved" | "ignored";
+  title: string;
+  amount: number;
+  channel_id: string | null;
+  evidence: { payout_ids?: string[]; order_ids?: string[]; event_ids?: string[]; bank_txn_ids?: string[] };
+  explanation: string | null;
+  explanation_method: "template" | "llm" | null;
+  explanation_route: string | null;
+  detected_on: string;
+  resolution_note: string | null;
+}
+export interface DepositOut { id: string; posted_on: string; amount: number; method: string; description: string }
+export interface PayoutRowOut {
+  id: string;
+  channel_id: string;
+  channel_name: string;
+  external_id: string;
+  paid_on: string;
+  amount: number;
+  events_total: number;
+  gap: number;
+  deposit: DepositOut | null;
+  issues: string[];
+}
+export interface PayoutDetailOut extends PayoutRowOut {
+  breakdown: Record<string, number>;
+  orders: { id: string; external_id: string; net: number }[];
+}
