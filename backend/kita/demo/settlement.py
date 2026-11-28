@@ -34,6 +34,8 @@ def order_events(
 ) -> list[GEvent]:
     events: list[GEvent] = []
 
+    # Keys are "{order}:{type}", the same scheme the report importer uses, so importing a
+    # platform report over the demo ledger finds these events instead of duplicating them.
     def add(type_: str, amount: int, on: date, suffix: str = "") -> None:
         if amount:
             events.append(
@@ -59,10 +61,10 @@ def order_events(
         else:
             add("transaction_fee", -_processing_fee(order), on)
         if order.status == "returned" and order.returned_on:
-            add("refund", -(gross - sv), order.returned_on, ":return")
-            add("return_shipping", -shipping, order.returned_on, ":return")
+            add("refund", -(gross - sv), order.returned_on)
+            add("return_shipping", -shipping, order.returned_on)
     elif order.status == "failed_delivery" and order.returned_on:
-        add("return_shipping", -shipping, order.returned_on, ":failed")
+        add("return_shipping", -shipping, order.returned_on)
     return events
 
 

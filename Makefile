@@ -22,3 +22,9 @@ dev-web:
 
 seed:
 	cd backend && uv run python -m kita.demo.reset
+
+eval:
+	cd backend && PYTHONPATH=.. uv run python -m evals.$(FEATURE).run --route $(or $(ROUTE),rules)
+
+eval-matrix:
+	cd backend && for r in rules $(ROUTES); do PYTHONPATH=.. uv run python -m evals.mapper.run --route $$r; done

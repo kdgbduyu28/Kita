@@ -9,7 +9,7 @@ const TABS: { label: string; to?: string }[] = [
   { label: "Taxes" },
   { label: "Forecast" },
   { label: "Copilot" },
-  { label: "Channels" },
+  { label: "Channels", to: "/channels" },
   { label: "Share" },
 ];
 

@@ -14,6 +14,10 @@ class Settings(BaseSettings):
     demo_seller_slug: str = "lakbay-bags"
     demo_user_email: str = "demo@kita.local"
     internal_secret: str = ""
+    ollama_url: str = "http://localhost:11434"
+    ollama_model: str = "qwen3:8b"
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
 
 
 @lru_cache

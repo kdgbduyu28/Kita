@@ -50,3 +50,33 @@ export interface OrderDetailOut {
   events: EventOut[];
   payouts: { id: string; external_id: string; paid_on: string; amount: number; destination: string }[];
 }
+
+export interface ColumnMapping { field: string; source: string | null; negate: boolean; confidence: number }
+export interface Mapping {
+  columns: ColumnMapping[];
+  date_format: string;
+  header_row: number;
+  method: "known" | "rules" | "llm";
+  route: string | null;
+}
+export interface ImportOut {
+  id: string;
+  channel_id: string;
+  filename: string;
+  source: string;
+  status: "needs_review" | "ready" | "imported" | "failed";
+  mapping: Mapping | null;
+  headers: string[];
+  preview: string[][];
+  low_confidence: string[];
+  rows_total: number;
+  rows_imported: number;
+  rows_rejected: number;
+  rejected: { row: number; order: string; reason: string }[];
+  already_present: number | null;
+  duplicate: boolean;
+  error: string | null;
+  created_at: string;
+}
+export interface FieldInfo { field: string; help: string }
+export interface SampleFile { name: string; channel_kind: string; description: string }
