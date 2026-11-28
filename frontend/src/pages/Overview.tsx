@@ -73,7 +73,13 @@ export function Overview() {
             Review them →
           </Link>
         </section>
-        <ComingSoon title="BIR 2307 certificates" body="Withholding by platform and quarter, and which certificates are missing." />
+        <section className="card">
+          <h2 className="font-medium">BIR 2307 certificates</h2>
+          <p className="mt-1 text-sm muted">Withholding under RR 16-2023 by platform and quarter, and which certificates are missing.</p>
+          <Link to="/taxes" className="mt-2 inline-block text-sm text-kita-700 hover:underline">
+            Check your 2307s →
+          </Link>
+        </section>
       </div>
     </div>
   );
@@ -86,16 +92,5 @@ function Stat({ label, value, hint }: { label: string; value: number; hint?: str
       <p className="mt-1 text-2xl font-semibold tabular-nums">{formatPhp(value)}</p>
       {hint && <p className="mt-1 text-xs muted">{hint}</p>}
     </div>
-  );
-}
-
-function ComingSoon({ title, body }: { title: string; body: string }) {
-  return (
-    <section className="card bg-stone-50">
-      <h2 className="font-medium text-stone-600">
-        {title} <span className="ml-1 text-[10px] uppercase muted">coming soon</span>
-      </h2>
-      <p className="mt-1 text-sm muted">{body}</p>
-    </section>
   );
 }

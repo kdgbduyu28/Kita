@@ -6,6 +6,7 @@ runs the deterministic parts.
 
 | Feature | Cases | What's graded |
 |---|---|---|
+| 2307 extraction | 12 generated certificates (varied payors, periods 2024–2026, amounts ₱5 to ₱9,000) | field-level exact match on period, both TINs, income payment and tax withheld |
 | Column mapper | 40 generated layouts of Shopee, Lazada and TikTok reports (renamed headers in English and Filipino, reordered, extra PII columns, flipped signs, odd date and money formats) | column accuracy; *pass* = every column right **and** every row reconciles on import |
 
 Run from the repo root:

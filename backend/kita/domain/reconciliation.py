@@ -262,12 +262,14 @@ def find_unusual_payouts(db: Session) -> list[ExceptionDraft]:
 
 def run_reconciliation(db: Session, seller_id: UUID, as_of: date | None = None) -> ReconSummary:
     from kita.ai.explainer import template_explanation
+    from kita.domain.withholding import find_tax_issues
 
     as_of = as_of or ledger_as_of(db) or date.today()
     matched, deposit_drafts = match_deposits(db, as_of)
     drafts = (
         check_payout_sums(db) + deposit_drafts + find_stuck_cod(db, as_of)
         + find_missing_refunds(db) + find_duplicate_fees(db) + find_unusual_payouts(db)
+        + find_tax_issues(db, as_of)
     )
     found_keys = {(d.kind, d.key) for d in drafts}
     created: list[UUID] = []

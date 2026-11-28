@@ -1,5 +1,6 @@
 """Claude, only with a key the visitor supplies for this request. The key is never stored."""
 
+import base64
 import time
 
 import anthropic
@@ -23,8 +24,16 @@ class ClaudeProvider:
         self.model = model
         self._client = anthropic.Anthropic(api_key=api_key, max_retries=1)
 
-    def complete_json(self, *, system: str, prompt: str, schema: type[T]) -> LLMResult[T]:
+    def complete_json(
+        self, *, system: str, prompt: str, schema: type[T], images: list[bytes] | None = None
+    ) -> LLMResult[T]:
         started = time.monotonic()
+        content: list[dict[str, object]] = [
+            {"type": "image", "source": {"type": "base64", "media_type": "image/png",
+                                         "data": base64.b64encode(img).decode()}}
+            for img in images or []
+        ]
+        content.append({"type": "text", "text": prompt})
         try:
             resp = self._client.beta.messages.create(
                 model=self.model,
@@ -32,7 +41,7 @@ class ClaudeProvider:
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
                 system=system,
-                messages=[{"role": "user", "content": prompt}],
+                messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]
                 output_config={
                     "effort": "low",
                     "format": {"type": "json_schema", "schema": strict_schema(schema)},

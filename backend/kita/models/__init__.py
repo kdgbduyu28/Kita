@@ -12,6 +12,7 @@ from kita.models.ledger import (
 from kita.models.imports import ColumnMappingRow, Import, LLMCall
 from kita.models.recon import ExceptionRow, PayoutDepositMatch
 from kita.models.rules import Rule
+from kita.models.taxes import TaxCertificate
 from kita.models.tenancy import AuthSession, Seller, User
 
 __all__ = [
@@ -32,5 +33,6 @@ __all__ = [
     "Product",
     "Rule",
     "Seller",
+    "TaxCertificate",
     "User",
 ]

@@ -13,7 +13,9 @@ class FakeProvider:
         self.script = list(script)
         self.calls = 0
 
-    def complete_json(self, *, system: str, prompt: str, schema: type[T]) -> LLMResult[T]:
+    def complete_json(
+        self, *, system: str, prompt: str, schema: type[T], images: list[bytes] | None = None
+    ) -> LLMResult[T]:
         self.calls += 1
         item = self.script.pop(0)
         if isinstance(item, Exception):

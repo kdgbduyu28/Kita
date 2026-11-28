@@ -40,7 +40,11 @@ class LLMProvider(Protocol):
     name: str
     model: str
 
-    def complete_json(self, *, system: str, prompt: str, schema: type[T]) -> LLMResult[T]: ...
+    def complete_json(
+        self, *, system: str, prompt: str, schema: type[T], images: list[bytes] | None = None
+    ) -> LLMResult[T]:
+        """`images` are PNG page images, for providers that can see them."""
+        ...
 
 
 def strict_schema(model: type[BaseModel]) -> dict[str, Any]:

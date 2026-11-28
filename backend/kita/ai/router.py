@@ -32,6 +32,7 @@ def run_task(
     schema: type[T],
     prompt_version: str,
     validate: Callable[[T], None] | None = None,
+    images: list[bytes] | None = None,
     log: LogFn = log_call,
 ) -> tuple[T, str]:
     """Try each route in order. An invalid answer gets one retry on the same route."""
@@ -40,7 +41,8 @@ def run_task(
         for _try in range(2):
             p = route.provider
             try:
-                result = p.complete_json(system=system, prompt=prompt, schema=schema)
+                result = p.complete_json(system=system, prompt=prompt, schema=schema,
+                                         **({"images": images} if images else {}))
                 if validate:
                     validate(result.value)
             except InvalidOutput as exc:

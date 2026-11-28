@@ -18,7 +18,7 @@
 - Every seller-owned table has `seller_id uuid not null`, RLS enabled **and forced**, with policy `seller_id = current_setting('kita.seller_id', true)::uuid`. App requests run as the NOLOGIN role `kita_app` via `SET LOCAL ROLE`.
 - All API routes live under `/api/v1`. Errors are JSON `{"detail": "..."}`.
 - Fee rates in the demo are illustrative and labeled as such (`illustrative = true` on the rule). They are not the platforms' current schedules.
-- Withholding rule (RR 16-2023): rate `0.01` on base share `0.5` of gross remittance, `effective_from = 2024-01-01`, with the source URL from the spec. In the demo, gross remittance per order = `sale + seller_voucher` (both signed; shipping excluded).
+- Withholding rule (RR 16-2023): rate `0.01` on base share `0.5` of gross remittance, `effective_from = 2024-01-11` (verified 2026-11-29; see Plan 4), with the source URL from the spec. In the demo, gross remittance per order = `sale + seller_voucher` (both signed; shipping excluded).
 - No Byppo names, code or data anywhere. No real seller or buyer data.
 - Model and AI code are out of scope for this plan (no `anthropic` dependency yet).
 - **Owner's working preference:** while features are in progress, write code without running builds, tests or previews; the "Run" steps can be batched into one verification pass when the owner asks. Commit steps run only with the owner's go-ahead.

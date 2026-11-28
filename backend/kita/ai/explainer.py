@@ -47,6 +47,15 @@ TEMPLATES: dict[str, str] = {
         "{channel} charged the {fee} {times} times on order {order}, an extra {extra}. Platforms "
         "charge it once per order, so this is likely a billing error worth disputing."
     ),
+    "missing_2307": (
+        "{channel} withheld {withheld} from your payouts in {period} under RR 16-2023, but Kita "
+        "has no BIR Form 2307 from them for that quarter. You need it to credit the tax against "
+        "your income tax. Download it from seller center or ask {channel} support."
+    ),
+    "2307_mismatch": (
+        "{channel}'s 2307 for {period} shows {cert} withheld, but your payouts show {ledger}, a "
+        "gap of {gap}. Ask {channel} for a corrected certificate before you file."
+    ),
     "unusual_payout": (
         "In this payout, {channel} kept {rate} of the sales it settled, {word} than its usual "
         "share (robust z-score {z}). Look for returns, penalties or fee changes in that period."

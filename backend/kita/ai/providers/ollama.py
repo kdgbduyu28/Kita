@@ -1,5 +1,6 @@
 """Local models through Ollama's REST API. Free and unlimited; used for development and evals."""
 
+import base64
 import time
 
 import httpx
@@ -21,8 +22,13 @@ class OllamaProvider:
         except httpx.HTTPError:
             return False
 
-    def complete_json(self, *, system: str, prompt: str, schema: type[T]) -> LLMResult[T]:
+    def complete_json(
+        self, *, system: str, prompt: str, schema: type[T], images: list[bytes] | None = None
+    ) -> LLMResult[T]:
         started = time.monotonic()
+        user: dict[str, object] = {"role": "user", "content": prompt}
+        if images:
+            user["images"] = [base64.b64encode(i).decode() for i in images]
         try:
             r = httpx.post(
                 f"{self.base_url}/api/chat",
@@ -33,7 +39,7 @@ class OllamaProvider:
                     "options": {"temperature": 0},
                     "messages": [
                         {"role": "system", "content": system},
-                        {"role": "user", "content": prompt},
+                        user,
                     ],
                 },
                 timeout=self.timeout,

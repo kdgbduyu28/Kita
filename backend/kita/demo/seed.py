@@ -118,7 +118,29 @@ def seed_demo(db: Session, truth: GroundTruth, settings: Settings) -> dict[str, 
           "reference": t.reference, "external_key": t.external_key}
          for t in truth.bank_txns),
     )
+    counts["tax_certificates"] = _seed_certificates(db, sid, truth)
     return counts
+
+
+def _seed_certificates(db: Session, sid: UUID, truth: GroundTruth) -> int:
+    import hashlib
+
+    from kita.demo.certificates import demo_certificates, render_certificate
+    from kita.models import TaxCertificate
+
+    channel_by_kind = {c.kind: c.id for c in truth.channels}
+    rows = []
+    for f in demo_certificates(truth):
+        pdf = render_certificate(f)
+        rows.append({
+            "seller_id": sid, "channel_id": channel_by_kind[f.kind], "period": f.period,
+            "payor_name": f.payor_name, "payor_tin": f.payor_tin, "payee_tin": f.payee_tin,
+            "income_payment_centavos": f.income_payment_centavos,
+            "tax_withheld_centavos": f.tax_withheld_centavos, "atc": f.atc,
+            "filename": f"2307-{f.kind}-{f.period}.pdf", "sha256": hashlib.sha256(pdf).hexdigest(),
+            "content": pdf, "extraction": {}, "method": "sample", "status": "confirmed",
+        })
+    return _bulk(db, TaxCertificate, rows)
 
 
 def delete_demo(db: Session, slugs: Sequence[str]) -> None:

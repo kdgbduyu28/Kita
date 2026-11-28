@@ -7,6 +7,7 @@ import { Ledger } from "./pages/Ledger";
 import { Login } from "./pages/Login";
 import { Overview } from "./pages/Overview";
 import { Payouts } from "./pages/Payouts";
+import { Taxes } from "./pages/Taxes";
 
 export default function App() {
   const { me, loading } = useAuth();
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="channels" element={<Channels />} />
         <Route path="payouts" element={<Payouts />} />
         <Route path="exceptions" element={<Exceptions />} />
+        <Route path="taxes" element={<Taxes />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

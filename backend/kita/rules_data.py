@@ -13,6 +13,10 @@ RR16_SOURCE = (
     "sellersmerchants"
 )
 _START = date(2024, 1, 1)
+# RR 16-2023 took effect 2024-01-11 (RMC 8-2024 then gave platforms 90 days from 2024-01-15
+# before withholding applied in practice). Sellers with annual gross remittances of ₱500,000 or
+# less who file a sworn declaration are exempt (Seller.withholding_exempt).
+RR16_START = date(2024, 1, 11)
 
 
 @dataclass(frozen=True)
@@ -43,7 +47,7 @@ RULES: tuple[RuleSpec, ...] = (
     RuleSpec(
         "withholding.rr16_2023.rate",
         Decimal("0.01"),
-        _START,
+        RR16_START,
         None,
         RR16_SOURCE,
         "RR 16-2023: 1% withholding on remittances by online platforms to sellers",
@@ -52,7 +56,7 @@ RULES: tuple[RuleSpec, ...] = (
     RuleSpec(
         "withholding.rr16_2023.base_share",
         Decimal("0.5"),
-        _START,
+        RR16_START,
         None,
         RR16_SOURCE,
         "RR 16-2023: the tax base is one-half of the gross remittance",

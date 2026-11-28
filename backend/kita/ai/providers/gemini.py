@@ -13,16 +13,22 @@ class GeminiProvider:
         self.model = model
         self._api_key = api_key
 
-    def complete_json(self, *, system: str, prompt: str, schema: type[T]) -> LLMResult[T]:
+    def complete_json(
+        self, *, system: str, prompt: str, schema: type[T], images: list[bytes] | None = None
+    ) -> LLMResult[T]:
         from google import genai
-        from google.genai import errors
+        from google.genai import errors, types
 
+        contents: list[object] = [
+            types.Part.from_bytes(data=img, mime_type="image/png") for img in images or []
+        ]
+        contents.append(prompt)
         started = time.monotonic()
         client = genai.Client(api_key=self._api_key)
         try:
             resp = client.models.generate_content(
                 model=self.model,
-                contents=prompt,
+                contents=contents,
                 config={
                     "system_instruction": system,
                     "response_mime_type": "application/json",

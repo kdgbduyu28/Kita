@@ -114,3 +114,30 @@ export interface PayoutDetailOut extends PayoutRowOut {
   breakdown: Record<string, number>;
   orders: { id: string; external_id: string; net: number }[];
 }
+
+export interface TaxRowOut {
+  channel_id: string;
+  channel_name: string;
+  period: string;
+  ledger_withheld: number;
+  expected_withheld: number;
+  certificate_id: string | null;
+  certificate_withheld: number | null;
+  status: "ok" | "missing" | "mismatch" | "pending" | "no_withholding";
+}
+export interface CertificateOut {
+  id: string;
+  channel_id: string | null;
+  period: string | null;
+  payor_name: string | null;
+  payor_tin: string | null;
+  payee_tin: string | null;
+  atc: string | null;
+  income_payment: number | null;
+  tax_withheld: number | null;
+  filename: string;
+  method: "llm" | "sample" | "manual";
+  route: string | null;
+  status: "needs_review" | "confirmed";
+  extraction: { needs_review?: string[]; notes?: string[]; confidence?: Record<string, number> };
+}
