@@ -1,0 +1,128 @@
+"""Run one incremental sync of a channel: page through, normalize, upsert idempotently."""
+
+import hashlib
+import time
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.orm import Session
+
+from kita.connectors.base import Batch, Connector, ConnectorError, RetryableError, with_retries
+from kita.models import Channel, Listing, MoneyEvent, Order, OrderLine, Payout, SyncRun
+from kita.timeutil import manila_date
+
+MAX_PAGES = 50
+
+
+def _ids(db: Session, model: Any, channel_id: UUID, external_ids: set[str]) -> dict[str, UUID]:
+    if not external_ids:
+        return {}
+    return dict(db.execute(select(model.external_id, model.id).where(
+        model.channel_id == channel_id, model.external_id.in_(external_ids))).all())
+
+
+def upsert_batch(db: Session, channel: Channel, batch: Batch) -> tuple[int, int]:
+    """Insert what's new; skip what's already there. Returns (created, duplicates)."""
+    created = dupes = 0
+    sid, cid = channel.seller_id, channel.id
+
+    for p in batch.payouts:
+        r = db.execute(pg_insert(Payout).values(
+            seller_id=sid, channel_id=cid, external_id=p.external_id, paid_on=p.paid_on,
+            amount_centavos=p.amount_centavos, destination=p.destination, reference=p.reference,
+        ).on_conflict_do_nothing(index_elements=["channel_id", "external_id"]).returning(Payout.id))
+        created, dupes = (created + 1, dupes) if r.scalar() else (created, dupes + 1)
+
+    for o in batch.orders:
+        r = db.execute(pg_insert(Order).values(
+            seller_id=sid, channel_id=cid, external_id=o.external_id, placed_at=o.placed_at,
+            placed_on=manila_date(o.placed_at), status=o.status, payment_method=o.payment_method,
+            gross_centavos=o.gross_centavos, platform_voucher_centavos=0,
+            completed_on=manila_date(o.placed_at) if o.status == "completed" else None,
+        ).on_conflict_do_nothing(index_elements=["channel_id", "external_id"]).returning(Order.id))
+        order_id = r.scalar()
+        if order_id is None:
+            dupes += 1
+            continue
+        created += 1
+        for sku, title, qty, unit in o.lines:
+            ext = sku or "t:" + hashlib.sha1(title.encode()).hexdigest()[:16]
+            db.execute(pg_insert(Listing).values(
+                seller_id=sid, channel_id=cid, external_id=ext, title=title[:500], sku=sku,
+                price_centavos=unit,
+            ).on_conflict_do_nothing(index_elements=["channel_id", "external_id"]))
+            listing_id = db.scalar(select(Listing.id).where(
+                Listing.channel_id == cid, Listing.external_id == ext))
+            db.add(OrderLine(seller_id=sid, order_id=order_id, listing_id=listing_id, qty=qty,
+                             unit_price_centavos=unit))
+
+    orders = _ids(db, Order, cid, {e.order_external_id for e in batch.events if e.order_external_id})
+    payouts = _ids(db, Payout, cid, {e.payout_external_id for e in batch.events
+                                     if e.payout_external_id})
+    for e in batch.events:
+        r = db.execute(pg_insert(MoneyEvent).values(
+            seller_id=sid, channel_id=cid, order_id=orders.get(e.order_external_id or ""),
+            payout_id=payouts.get(e.payout_external_id or ""), type=e.type,
+            amount_centavos=e.amount_centavos, occurred_on=e.occurred_on,
+            external_key=e.external_key, meta={"source": "sync"},
+        ).on_conflict_do_nothing(index_elements=["channel_id", "external_key"])
+            .returning(MoneyEvent.id))
+        created, dupes = (created + 1, dupes) if r.scalar() else (created, dupes + 1)
+    db.flush()
+    return created, dupes
+
+
+def sync_channel(
+    db: Session, channel: Channel, connector: Connector, *,
+    max_pages: int = MAX_PAGES, sleep: Callable[[float], None] = time.sleep,
+) -> SyncRun:
+    run = SyncRun(seller_id=channel.seller_id, channel_id=channel.id,
+                  cursor_before=dict(channel.sync_cursor or {}))
+    db.add(run)
+    db.flush()
+    cursor = dict(channel.sync_cursor or {})
+    try:
+        for _ in range(max_pages):
+            page, retries = with_retries(lambda c=cursor: connector.fetch(c), sleep=sleep)
+            run.retries += retries
+            run.pages += 1
+            run.fetched += len(page.items)
+            with db.begin_nested():
+                created, dupes = upsert_batch(db, channel, connector.normalize(page.items))
+                run.created += created
+                run.duplicates += dupes
+                # Save the cursor with the page, so a crash resumes from here.
+                channel.sync_cursor = cursor = page.next_cursor
+            if not page.has_more:
+                break
+        run.status = "ok"
+        channel.last_error = None
+        channel.last_synced_at = datetime.now(UTC)
+    except (ConnectorError, RetryableError) as exc:
+        run.status = "failed"
+        run.error = str(exc)[:1000]
+        channel.last_error = run.error
+    run.finished_at = datetime.now(UTC)
+    run.cursor_after = dict(channel.sync_cursor or {})
+    db.flush()
+    return run
+
+
+def build_connector(kind: str, creds: dict[str, str]) -> Connector:
+    if kind == "paymongo":
+        from kita.connectors.paymongo import PayMongoConnector
+
+        return PayMongoConnector(creds["secret_key"])
+    if kind == "xendit":
+        from kita.connectors.xendit import XenditConnector
+
+        return XenditConnector(creds["secret_key"])
+    if kind == "shopify":
+        from kita.connectors.shopify import ShopifyConnector
+
+        return ShopifyConnector(creds["shop"], creds["token"])
+    raise ConnectorError(f"no live connector for {kind}")

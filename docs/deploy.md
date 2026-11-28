@@ -22,7 +22,10 @@ demo reset. Everything below is one-time setup by the owner.
    - ingress: external, target port **8000**
    - scale: **min replicas 0, max 1**; CPU 0.25, memory 0.5 Gi
    - secrets / env vars: `KITA_DATABASE_URL`, `KITA_SECRET_KEY` (a long random string),
-     `KITA_COOKIE_SECURE=true`
+     `KITA_COOKIE_SECURE=true`, `KITA_FERNET_KEY` (from
+     `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`),
+     `KITA_INTERNAL_SECRET`, `KITA_WORKER=inprocess`, and optionally `KITA_GEMINI_API_KEY`,
+     `KITA_TURNSTILE_SECRET`, `KITA_WEBHOOK_URL` / `KITA_WEBHOOK_SECRET`
 3. The image is on GitHub Container Registry and public, so no Azure registry is needed.
 4. Create an app registration with a **federated credential** for this GitHub repo, branch
    `main` (OIDC), and give it the *Contributor* role on resource group `kita`.
@@ -38,7 +41,10 @@ demo reset. Everything below is one-time setup by the owner.
 
 ## 4. GitHub secrets
 
-`KITA_DATABASE_URL`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `API_ORIGIN`.
+`KITA_DATABASE_URL`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `API_ORIGIN`,
+`KITA_INTERNAL_SECRET` (for the **Sync tick** workflow).
+
+Cloudflare Pages also takes `VITE_TURNSTILE_SITE_KEY` (build-time) if you turn on Turnstile.
 
 Then push to `main`. CI runs; when it passes, **Deploy API** builds the image, migrates Supabase
 and rolls the container app. Run **Nightly demo reset** once by hand to seed the demo seller.

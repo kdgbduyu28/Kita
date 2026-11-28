@@ -3,6 +3,7 @@ import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { ChannelOut, FieldInfo, ImportOut, Mapping, SampleFile } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
+import { LiveConnections } from "../components/LiveConnections";
 import { MappingReview } from "../components/MappingReview";
 
 const MARKETPLACES = new Set(["shopee", "lazada", "tiktok"]);
@@ -61,7 +62,7 @@ export function Channels() {
           <section key={c.id} className="card flex items-center justify-between gap-3">
             <div>
               <h2 className="font-medium">{c.display_name}</h2>
-              <p className="text-xs muted">{MARKETPLACES.has(c.kind) ? "Upload the settlement or income report from seller center" : "Connects through PayMongo (coming in Plan 4)"}</p>
+              <p className="text-xs muted">{MARKETPLACES.has(c.kind) ? "Upload the settlement or income report from seller center" : "Connected live in the section below"}</p>
             </div>
             {MARKETPLACES.has(c.kind) && !me?.is_demo && (
               <label className="btn-ghost cursor-pointer">
@@ -82,6 +83,8 @@ export function Channels() {
           </section>
         ))}
       </div>
+
+      {!me?.is_demo && <LiveConnections />}
 
       {me?.is_demo && samples.data && (
         <section className="card">

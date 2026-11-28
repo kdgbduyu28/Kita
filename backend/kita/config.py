@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-2.5-flash"
     webhook_url: str = ""
     webhook_secret: str = ""
+    fernet_key: str = ""
+    worker: str = "off"  # "inprocess" runs the job loop inside the API process
+    turnstile_secret: str = ""
 
 
 @lru_cache

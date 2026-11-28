@@ -31,6 +31,10 @@ class Channel(UUIDPk, Timestamps, Base):
     kind: Mapped[str] = mapped_column(String(20))
     display_name: Mapped[str] = mapped_column(String(120))
     status: Mapped[str] = mapped_column(String(20), default="active", server_default="active")
+    credentials: Mapped[str | None] = mapped_column(default=None)  # Fernet-encrypted JSON
+    sync_cursor: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
+    last_synced_at: Mapped[datetime | None] = mapped_column(default=None)
+    last_error: Mapped[str | None] = mapped_column(default=None)
 
 
 class Product(UUIDPk, Base):

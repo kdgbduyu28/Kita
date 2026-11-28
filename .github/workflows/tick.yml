@@ -1,0 +1,18 @@
+# Wake the scaled-to-zero API every few hours so scheduled syncs run.
+name: Sync tick
+
+on:
+  schedule:
+    - cron: "17 */3 * * *"
+  workflow_dispatch:
+
+jobs:
+  tick:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Call /internal/tick
+        env:
+          API_ORIGIN: ${{ secrets.API_ORIGIN }}
+          KITA_INTERNAL_SECRET: ${{ secrets.KITA_INTERNAL_SECRET }}
+        run: |
+          curl -fsS -X POST "$API_ORIGIN/api/v1/internal/tick" -H "X-Kita-Internal: $KITA_INTERNAL_SECRET"

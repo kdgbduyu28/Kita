@@ -3,8 +3,15 @@ import { useNavigate } from "react-router-dom";
 import { ApiError } from "../api/client";
 import { useAuth } from "../auth/AuthProvider";
 
+function turnstileToken(): string | undefined {
+  const input = document.querySelector<HTMLInputElement>('input[name="cf-turnstile-response"]');
+  return input?.value || undefined;
+}
+
 export function Login() {
-  const { signInDemo, signIn } = useAuth();
+  const { signInDemo, signIn, signUp } = useAuth();
+  const [mode, setMode] = useState<"signin" | "signup">("signin");
+  const [shopName, setShopName] = useState("");
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -26,7 +33,7 @@ export function Login() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    void run(() => signIn(email, password));
+    void run(() => (mode === "signin" ? signIn(email, password) : signUp(shopName, email, password, turnstileToken())));
   }
 
   return (
@@ -45,16 +52,28 @@ export function Login() {
           </p>
         </div>
         <form className="card space-y-3" onSubmit={onSubmit}>
+          {mode === "signup" && (
+            <label className="block text-sm">
+              Shop name
+              <input className="field mt-1 w-full" value={shopName} onChange={(e) => setShopName(e.target.value)} required minLength={2} />
+            </label>
+          )}
           <label className="block text-sm">
             Email
             <input className="field mt-1 w-full" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
           </label>
           <label className="block text-sm">
             Password
-            <input className="field mt-1 w-full" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <input className="field mt-1 w-full" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === "signup" ? 10 : 1} />
           </label>
+          {mode === "signup" && import.meta.env.VITE_TURNSTILE_SITE_KEY && (
+            <div className="cf-turnstile" data-sitekey={import.meta.env.VITE_TURNSTILE_SITE_KEY} />
+          )}
           <button className="btn-ghost w-full" type="submit" disabled={busy}>
-            Sign in
+            {mode === "signin" ? "Sign in" : "Create account"}
+          </button>
+          <button type="button" className="w-full text-xs text-kita-700 hover:underline" onClick={() => setMode(mode === "signin" ? "signup" : "signin")}>
+            {mode === "signin" ? "New here? Create an account" : "Have an account? Sign in"}
           </button>
         </form>
         {error && (

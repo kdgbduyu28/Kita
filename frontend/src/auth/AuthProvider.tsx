@@ -8,6 +8,7 @@ interface AuthValue {
   loading: boolean;
   signInDemo: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
+  signUp: (shopName: string, email: string, password: string, turnstileToken?: string) => Promise<void>;
   signOut: () => Promise<void>;
 }
 
@@ -40,6 +41,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     },
     signIn: async (email, password) => {
       await api("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      await refresh();
+    },
+    signUp: async (shopName, email, password, turnstileToken) => {
+      await api("/auth/signup", {
+        method: "POST",
+        body: JSON.stringify({ shop_name: shopName, email, password, turnstile_token: turnstileToken ?? null }),
+      });
       await refresh();
     },
     signOut: async () => {

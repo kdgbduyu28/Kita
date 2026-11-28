@@ -217,3 +217,13 @@ export interface ProductOut {
   units_by_channel: Record<string, number>;
   sales_by_channel: Record<string, number>;
 }
+
+export interface ChannelHealth {
+  id: string;
+  kind: string;
+  display_name: string;
+  connected: boolean;
+  last_synced_at: string | null;
+  last_error: string | null;
+  runs: { started_at: string; status: string; pages: number; fetched: number; created: number; duplicates: number; retries: number; error: string | null }[];
+}

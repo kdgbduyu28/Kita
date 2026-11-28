@@ -1,4 +1,5 @@
 from kita.models.base import Base
+from kita.models.jobs import Job, SyncRun
 from kita.models.lender import Forecast, ShareLink, ShareView
 from kita.models.ledger import (
     BankTransaction,
@@ -30,6 +31,7 @@ __all__ = [
     "CopilotMessage",
     "EvalCandidate",
     "Import",
+    "Job",
     "LLMCall",
     "MCPToken",
     "Listing",
@@ -45,6 +47,7 @@ __all__ = [
     "Seller",
     "ShareLink",
     "ShareView",
+    "SyncRun",
     "TaxCertificate",
     "User",
 ]

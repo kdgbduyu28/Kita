@@ -26,6 +26,7 @@ dependencies = [
     "fastembed>=0.4",
     "sqlglot>=26",
     "mcp>=1.9",
+    "cryptography>=43",
 ]
 
 [dependency-groups]
@@ -37,6 +38,7 @@ bigquery = ["google-cloud-bigquery>=3.27"]
 dev = [
     "pytest>=8.3",
     "hypothesis>=6.120",
+    "respx>=0.21",
     "ruff>=0.8",
     "mypy>=1.13",
 ]
