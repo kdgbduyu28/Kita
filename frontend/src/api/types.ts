@@ -193,3 +193,27 @@ export interface LenderReport {
   forecast_13_weeks: { p10: number; p50: number; p90: number } | null;
   notes: string[];
 }
+
+export interface MatchOut {
+  id: string;
+  listing_id: string;
+  listing_title: string;
+  listing_sku: string;
+  channel: string;
+  product_id: string | null;
+  product_name: string | null;
+  confidence: number;
+  method: string;
+  route: string | null;
+  status: string;
+  reason: string | null;
+  candidates: { product_id: string; name: string; score: number }[];
+}
+export interface ProductOut {
+  id: string;
+  name: string;
+  sku_base: string;
+  listings: number;
+  units_by_channel: Record<string, number>;
+  sales_by_channel: Record<string, number>;
+}

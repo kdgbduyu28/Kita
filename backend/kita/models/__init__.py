@@ -12,6 +12,7 @@ from kita.models.ledger import (
 )
 from kita.models.copilot import CopilotMessage, EvalCandidate, MCPToken, RagChunk, RagDocument
 from kita.models.imports import ColumnMappingRow, Import, LLMCall
+from kita.models.matching import ListingProductMatch
 from kita.models.recon import ExceptionRow, PayoutDepositMatch
 from kita.models.rules import Rule
 from kita.models.taxes import TaxCertificate
@@ -32,6 +33,7 @@ __all__ = [
     "LLMCall",
     "MCPToken",
     "Listing",
+    "ListingProductMatch",
     "MoneyEvent",
     "Order",
     "OrderLine",

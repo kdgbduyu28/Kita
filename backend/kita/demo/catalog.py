@@ -36,6 +36,18 @@ def _title(rng: random.Random, kind: str, name: str, color: str) -> str:
     return f"{name}, {color}"
 
 
+def _listing_sku(rng: random.Random, kind: str, sku_base: str) -> str:
+    """Marketplace SKUs are often blank or the seller's own shorthand: 40% are, in the demo."""
+    if kind == "shopify":
+        return sku_base
+    roll = rng.random()
+    if roll < 0.2:
+        return ""
+    if roll < 0.4:
+        return f"{kind[:2].upper()}-{rng.randint(100, 999)}"
+    return f"{sku_base}-LZ" if kind == "lazada" else sku_base
+
+
 def build_catalog(
     rng: random.Random, ids: IdGen, channels: list[GChannel], n_products: int = 40
 ) -> tuple[list[GProduct], list[GListing]]:
@@ -60,7 +72,7 @@ def build_catalog(
                     product_id=product.id,
                     external_id=f"{ch.kind[:2].upper()}{rng.randint(10**8, 10**9 - 1)}",
                     title=_title(rng, ch.kind, name, color),
-                    sku=sku_base if ch.kind != "lazada" else f"{sku_base}-LZ",
+                    sku=_listing_sku(rng, ch.kind, sku_base),
                     price_centavos=price,
                 )
             )

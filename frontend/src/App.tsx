@@ -10,6 +10,7 @@ import { LenderReportPage } from "./pages/LenderReport";
 import { Login } from "./pages/Login";
 import { Overview } from "./pages/Overview";
 import { Payouts } from "./pages/Payouts";
+import { Products } from "./pages/Products";
 import { Share } from "./pages/Share";
 import { Taxes } from "./pages/Taxes";
 
@@ -44,6 +45,7 @@ export default function App() {
         <Route path="copilot" element={<Copilot />} />
         <Route path="forecast" element={<Forecast />} />
         <Route path="share" element={<Share />} />
+        <Route path="products" element={<Products />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

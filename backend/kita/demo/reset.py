@@ -12,7 +12,8 @@ from kita.demo.seed import delete_demo, seed_demo
 from kita.domain.reconciliation import run_reconciliation
 
 
-def reset_demo(seed: int = 7) -> tuple[UUID, dict[str, int]]:
+def reset_demo(seed: int = 7, use_models: bool = False) -> tuple[UUID, dict[str, int]]:
+    """use_models loads the local embedding model for product matching (the nightly job)."""
     settings = get_settings()
     truth = generate(seed)
     with system_session() as db:
@@ -26,6 +27,10 @@ def reset_demo(seed: int = 7) -> tuple[UUID, dict[str, int]]:
         from kita.domain.forecast import compute, store
 
         counts["forecasts"] = store(db, seller_id, compute(db))
+        from kita.domain.matching import run_matching
+
+        m = run_matching(db, seller_id, judge=None, use_embeddings=use_models)
+        counts["matches_to_review"] = m.proposed
     return seller_id, counts
 
 
@@ -33,7 +38,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed", type=int, default=7)
     args = parser.parse_args()
-    seller_id, counts = reset_demo(args.seed)
+    seller_id, counts = reset_demo(args.seed, use_models=True)
     print(f"Demo seller {seller_id} rebuilt:")
     for table, n in counts.items():
         print(f"  {table:<18} {n:>7,}")

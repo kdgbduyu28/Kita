@@ -4,6 +4,7 @@ import { useAuth } from "../auth/AuthProvider";
 const TABS: { label: string; to?: string }[] = [
   { label: "Overview", to: "/" },
   { label: "Ledger", to: "/ledger" },
+  { label: "Products", to: "/products" },
   { label: "Payouts", to: "/payouts" },
   { label: "Exceptions", to: "/exceptions" },
   { label: "Taxes", to: "/taxes" },

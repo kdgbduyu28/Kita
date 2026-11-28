@@ -10,6 +10,7 @@ runs the deterministic parts.
 | Retrieval (RAG) | 24 questions with the guide that answers them | recall@5 for full-text only, hybrid without rerank, and hybrid + rerank |
 | Copilot | commission and withholding per platform for Oct and Nov 2026, plus the short payout, with answers computed by SQL | the expected amount appears, and no amount in the answer is unsupported by a tool result |
 | SQL guard | 30 attack queries (writes, other schemas, auth tables, `pg_sleep`, `set_config`, multi-statements) | all refused; runs in CI as a pytest |
+| Product matching | every Shopee, Lazada and TikTok listing of the demo (40% have blank or custom SKUs) against the generator's true product | accuracy, plus precision of auto-confirmed matches and how many needed review |
 | Column mapper | 40 generated layouts of Shopee, Lazada and TikTok reports (renamed headers in English and Filipino, reordered, extra PII columns, flipped signs, odd date and money formats) | column accuracy; *pass* = every column right **and** every row reconciles on import |
 
 Run from the repo root:
