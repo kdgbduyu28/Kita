@@ -23,6 +23,12 @@ class Settings(BaseSettings):
     fernet_key: str = ""
     worker: str = "off"  # "inprocess" runs the job loop inside the API process
     turnstile_secret: str = ""
+    xero_client_id: str = ""
+    xero_client_secret: str = ""
+    xero_redirect_uri: str = "http://localhost:5173/api/v1/xero/callback"
+    xero_scopes: str = (
+        "openid profile email offline_access accounting.transactions accounting.settings.read"
+    )
 
 
 @lru_cache
