@@ -40,7 +40,8 @@ each call.
 | 2307 extraction | PDF text layer first, page images for scans | TIN format, single-quarter period and the 1% relationship checked in code; low-confidence fields flagged for review |
 | Product matching | SKU rule → fastembed title similarity + price → LLM judge on close calls | the judge can only pick from given candidates; under 0.85 goes to review |
 | Exception explainer | templates for everything (free), "Ask AI" on demand | may cite only ids present in its evidence |
-| Copilot | a **hand-written agent loop** over schema-validated steps, so it works on any provider | read-only tools; every ₱ amount in an answer must appear in a tool result, else one retry and a visible warning |
+| Copilot | a **hand-written agent loop** over schema-validated steps, so it works on any provider | read-only tools (changes only as proposals, below); every ₱ amount in an answer must appear in a tool result, else one retry and a visible warning |
+| Approval-gated proposals | the copilot's `propose_action` drafts one of four allow-listed changes (resolve or ignore an exception, decide a product match, create a lender link, re-run reconciliation); the seller approves or rejects it | the model never writes: code runs the change after a click, through the same functions as the app's buttons; ids must come from a tool result in the same answer; the summary the seller approves is written by code, not the model; 3 per answer, 24 h expiry, stale state fails cleanly |
 | Safe text-to-SQL | the copilot's `query_ledger` tool | sqlglot allows one SELECT over `copilot.*` views only; runs as a read-only role inside the seller's RLS scope with a 5 s timeout and 200-row cap; 30 attack queries in the tests |
 | Hybrid RAG + rerank | Postgres full-text + pgvector (fastembed), reciprocal rank fusion, cross-encoder rerank | falls back to full-text if a model can't load; answers cite guide sections |
 | Payout anomaly detection | classic statistics: robust z-score of each payout's take rate | the LLM explains flags, it doesn't produce them |
@@ -96,7 +97,7 @@ Deployment: [docs/deploy.md](docs/deploy.md). Automation example: [integrations/
 
 ## Status
 
-Plans 1–9 of the [design](docs/superpowers/specs/2026-11-29-kita-design.md) are written
+Plans 1–10 of the [design](docs/superpowers/specs/2026-11-29-kita-design.md) are written
 ([plans](docs/superpowers/plans/)). **Nothing has been run yet**: no test suite, type check or
 build has been run, and the live connectors (PayMongo, Xendit, Shopify, Xero) haven't been tried
 against their test APIs. See the [engineering log](docs/engineering-log.md).

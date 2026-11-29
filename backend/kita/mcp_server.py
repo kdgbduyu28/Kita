@@ -80,6 +80,12 @@ mcp.tool()(query_ledger)
 
 
 @mcp.tool()
+def pending_matches() -> str:
+    """Listing-to-product matches waiting for the seller's review (read-only here)."""
+    return _run(tools.pending_matches)
+
+
+@mcp.tool()
 def search_guides(query: str) -> str:
     """Search Kita's guides on fees, payouts, COD, returns, RR 16-2023 and 2307s."""
     return _run(tools.search_rules, query=query)

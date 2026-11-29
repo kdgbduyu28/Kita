@@ -2,7 +2,6 @@
 
 import hashlib
 import io
-import secrets
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
@@ -14,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from kita.auth.deps import CurrentUser, SellerDB
 from kita.db import seller_session, system_session
+from kita.domain.actions import create_share_link
 from kita.domain.capacity import borrowing_capacity
 from kita.domain.forecast import baseline_forecast, weekly_series
 from kita.domain.reconciliation import ledger_as_of
@@ -146,18 +146,17 @@ def list_links(db: SellerDB) -> list[ShareOut]:
     return [_share_out(db, x) for x in links]
 
 
-@router.post("/share-links")
-def create_link(db: SellerDB, user: CurrentUser, body: ShareIn, request: Request) -> ShareOut:
-    raw = secrets.token_urlsafe(32)
-    link = ShareLink(token_hash=hashlib.sha256(raw.encode()).digest(), seller_id=user.seller_id,
-                     label=body.label.strip(), months=body.months,
-                     include_forecast=body.include_forecast,
-                     expires_at=datetime.now(UTC) + timedelta(days=body.days))
-    db.add(link)
-    db.flush()
+def share_url(request: Request, raw: str) -> str:
     origin = request.headers.get("x-forwarded-host") or request.url.netloc
     scheme = request.headers.get("x-forwarded-proto") or request.url.scheme
-    return _share_out(db, link, url=f"{scheme}://{origin}/r/{raw}")
+    return f"{scheme}://{origin}/r/{raw}"
+
+
+@router.post("/share-links")
+def create_link(db: SellerDB, user: CurrentUser, body: ShareIn, request: Request) -> ShareOut:
+    link, raw = create_share_link(db, user.seller_id, body.label, body.months, body.days,
+                                  body.include_forecast)
+    return _share_out(db, link, url=share_url(request, raw))
 
 
 @router.post("/share-links/{link_id}/revoke")

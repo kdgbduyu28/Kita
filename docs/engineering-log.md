@@ -25,6 +25,21 @@ tables and API routes, generator invariants (every payout equals the sum of its 
 the planted short payout), property tests on money parsing, and a determinism check on the
 generator.
 
+## Plan 10: approval-gated proposals
+
+- *Propose, don't act.* The copilot keeps read-only tools and gains `propose_action`, which only
+  validates a draft. Approving runs `kita/domain/actions.py`, the same executors the Exceptions,
+  Products and Share buttons now call, so a suggestion can never do something a button wouldn't.
+- *Ids must have been seen.* A proposal's exception or match id must be a ref a tool returned in
+  the same answer. That blocks invented ids and ids planted in a document or listing title.
+- *Code writes the summary.* The text the seller approves comes from the validated args and the
+  current row, never from the model; the model's reason is shown separately and labelled.
+- *Share tokens stay unstored.* An approved lender link returns its URL once in the approve
+  response; the stored result keeps only the link id.
+- *Fixed in passing:* migration 0007 granted `kita_app` only SELECT on `mcp_tokens`, so creating
+  an MCP token would have failed; 0011 grants INSERT and `UPDATE (revoked)`.
+- Rejected proposals become eval candidates; the copilot eval gained three proposal cases.
+
 **Not yet verified:** the test suites haven't been run yet. The owner works with builds deferred
 until a verification pass, and this machine has no Docker or local Postgres yet.
 

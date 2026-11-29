@@ -2,8 +2,9 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { ApiError, api } from "../api/client";
-import type { AnswerOut } from "../api/types";
+import type { AnswerOut, ProposalOut } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
+import { ProposalCard } from "../components/ProposalCard";
 
 interface Turn {
   question: string;
@@ -26,6 +27,10 @@ export function Copilot() {
   const [draft, setDraft] = useState("");
   const [key, setKey] = useState(() => sessionStorage.getItem("kita_claude_key") ?? "");
   const [token, setToken] = useState<string | null>(null);
+  // Pending suggestions from earlier visits; ones from this visit show under their answer.
+  const pending = useQuery({ queryKey: ["proposals"], queryFn: () => api<ProposalOut[]>("/copilot/proposals") });
+  const shownHere = new Set(turns.flatMap((t) => t.answer?.proposals.map((p) => p.id) ?? []));
+  const earlier = (pending.data ?? []).filter((p) => !shownHere.has(p.id));
 
   const ask = useMutation({
     mutationFn: (question: string) => api<AnswerOut>("/copilot/ask", { method: "POST", body: JSON.stringify({ question }) }),
@@ -61,7 +66,7 @@ export function Copilot() {
       <div className="space-y-4 lg:col-span-2">
         <h1 className="text-2xl font-semibold">Copilot</h1>
         <p className="text-sm muted">
-          Ask about your sales, payouts, fees, deposits and withholding. Every peso amount comes from your ledger through a tool, and answers cite their sources.
+          Ask about your sales, payouts, fees, deposits and withholding. Every peso amount comes from your ledger through a tool, and answers cite their sources. The copilot can't change anything: it can only suggest a change for you to approve.
         </p>
         {turns.length === 0 && (
           <div className="flex flex-wrap gap-2">
@@ -81,6 +86,13 @@ export function Copilot() {
               {t.answer && (
                 <div className="card space-y-2 text-sm">
                   <p className="whitespace-pre-line">{t.answer.text}</p>
+                  {t.answer.proposals.length > 0 && (
+                    <div className="space-y-2">
+                      {t.answer.proposals.map((p) => (
+                        <ProposalCard key={p.id} proposal={p} />
+                      ))}
+                    </div>
+                  )}
                   {t.answer.unsupported_amounts.length > 0 && (
                     <p className="text-xs text-amber-800">
                       Couldn't verify {t.answer.unsupported_amounts.join(", ")} against your ledger. Treat with care.
@@ -127,6 +139,14 @@ export function Copilot() {
       </div>
 
       <aside className="space-y-4">
+        {earlier.length > 0 && (
+          <section className="card space-y-2 text-sm">
+            <h2 className="font-medium">Waiting for your approval</h2>
+            {earlier.map((p) => (
+              <ProposalCard key={p.id} proposal={p} />
+            ))}
+          </section>
+        )}
         <section className="card space-y-2 text-sm">
           <h2 className="font-medium">Which model answers?</h2>
           <p className="muted">

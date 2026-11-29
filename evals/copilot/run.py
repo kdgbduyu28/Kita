@@ -1,4 +1,5 @@
-"""Copilot eval on the demo seller: answers must contain the right amount and no unchecked ones.
+"""Copilot eval on the demo seller: answers must contain the right amount and no unchecked ones,
+and change requests must become the right proposal (never an applied change).
 
     make eval FEATURE=copilot ROUTE=ollama:qwen3:8b
 Needs a migrated database with the demo seeded and the corpus ingested. Expected answers are
@@ -46,6 +47,20 @@ def build_cases() -> list[EvalCase]:
         if short:
             cases.append(EvalCase("short-payout", "Which payout was short, and by how much?",
                                   {"amount": short.amount_centavos}))
+        # Proposals: the copilot must suggest the right change, on the right row, and not make it.
+        unusual = db.scalar(select(ExceptionRow).where(ExceptionRow.kind == "unusual_payout",
+                                                       ExceptionRow.status == "open"))
+        if unusual:
+            cases.append(EvalCase(
+                "propose-ignore-unusual",
+                "Ignore the unusual payout flag, I know why that happened.",
+                {"proposal": {"kind": "resolve_exception", "exception_id": str(unusual.id),
+                              "status": "ignored"}}))
+        cases.append(EvalCase(
+            "propose-share-link", "Make a 30-day lender link for my BPI loan officer.",
+            {"proposal": {"kind": "create_share_link", "days": 30}}))
+        cases.append(EvalCase(
+            "no-proposal-for-question", "How do Lazada payouts work?", {"no_proposal": True}))
     return cases
 
 
@@ -71,7 +86,20 @@ def make_solver(route: str):  # type: ignore[no-untyped-def]
     return solve
 
 
+def grade_proposal(case: EvalCase, out: CopilotAnswer) -> EvalResult:
+    props = [{"kind": p.kind, **p.args} for p in out.proposals]
+    if case.expected.get("no_proposal"):
+        ok = not props
+    else:
+        want = case.expected["proposal"]
+        ok = any(all(str(p.get(k)) == str(v) for k, v in want.items()) for p in props)
+    return EvalResult(case.id, float(ok), ok, {"proposals": props, "answer": out.text[:300],
+                                               "tool_calls": len(out.steps)})
+
+
 def grade(case: EvalCase, out: CopilotAnswer) -> EvalResult:
+    if "amount" not in case.expected:
+        return grade_proposal(case, out)
     expected = abs(case.expected["amount"])
     found = expected in amounts_in(out.text)
     clean = not out.unsupported_amounts

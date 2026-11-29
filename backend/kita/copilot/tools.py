@@ -13,7 +13,15 @@ from kita.copilot.sql_guard import UnsafeSQL, run_readonly
 from kita.domain.overview import month_overview
 from kita.domain.reconciliation import ledger_as_of
 from kita.domain.withholding import withholding_summary
-from kita.models import Channel, ExceptionRow, MoneyEvent, Payout
+from kita.models import (
+    Channel,
+    ExceptionRow,
+    Listing,
+    ListingProductMatch,
+    MoneyEvent,
+    Payout,
+    Product,
+)
 from kita.money import format_php
 from kita.rag.search import search
 
@@ -118,6 +126,28 @@ def open_exceptions(db: Session) -> ToolResult:
     )
 
 
+def pending_matches(db: Session) -> ToolResult:
+    rows = db.execute(
+        select(ListingProductMatch, Listing.title, Channel.display_name, Product.name)
+        .join(Listing, Listing.id == ListingProductMatch.listing_id)
+        .join(Channel, Channel.id == Listing.channel_id)
+        .outerjoin(Product, Product.id == ListingProductMatch.product_id)
+        .where(ListingProductMatch.status == "proposed")
+        .order_by(ListingProductMatch.confidence.desc()).limit(20)
+    ).all()
+    if not rows:
+        return ToolResult("No listing matches are waiting for review.")
+    lines, refs = [], {}
+    for m, title, channel, product in rows:
+        cands = "; ".join(f"{c.get('name')} (product_id {c.get('product_id')})"
+                          for c in (m.candidates or [])[:3])
+        lines.append(f"- match:{m.id} {channel} listing \"{title}\" → "
+                     f"{product or 'no product'} (product_id {m.product_id}), confidence "
+                     f"{m.confidence:.2f}, {m.method}. Other candidates: {cands or 'none'}")
+        refs[f"match:{m.id}"] = f"{channel}: {title}"
+    return ToolResult("\n".join(lines), refs)
+
+
 def month_summary(db: Session, month: str) -> ToolResult:
     try:
         first = date(int(month[:4]), int(month[5:7]), 1)
@@ -156,6 +186,8 @@ TOOLS: dict[str, tuple[str, Callable[..., ToolResult]]] = {
     "payout_breakdown": ("A payout's lines by type and the change from the previous payout. "
                          "Args: {ref} (payout external_id like LAZADA-PO-00012)", payout_breakdown),
     "open_exceptions": ("Problems Kita found that are still open. Args: {}", open_exceptions),
+    "pending_matches": ("Listing-to-product matches waiting for the seller's review. Args: {}",
+                        pending_matches),
     "month_summary": ("A month's totals from gross sales to net, plus cash received and owed. "
                       "Args: {month} as YYYY-MM", month_summary),
     "withholding_status": ("RR 16-2023 withholding and 2307 status by platform and quarter. "

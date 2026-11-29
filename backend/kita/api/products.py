@@ -8,10 +8,10 @@ from sqlalchemy import func, select
 from kita.ai.matcher import make_judge
 from kita.ai.router import routes_for
 from kita.auth.deps import CurrentUser, SellerDB
+from kita.domain.actions import ActionError, decide_match
 from kita.domain.matching import run_matching
 from kita.models import (
     Channel,
-    EvalCandidate,
     Listing,
     ListingProductMatch,
     Order,
@@ -79,19 +79,10 @@ def list_matches(db: SellerDB, status: str = "proposed") -> list[MatchOut]:
 
 @router.post("/matching/{match_id}/decide")
 def decide(db: SellerDB, match_id: UUID, body: DecideIn) -> dict[str, str]:
-    m = db.get(ListingProductMatch, match_id)
-    if m is None:
-        raise HTTPException(404, "match not found")
-    if body.product_id is not None and db.get(Product, body.product_id) is None:
-        raise HTTPException(422, "unknown product")
-    if body.product_id != m.product_id:
-        db.add(EvalCandidate(seller_id=m.seller_id, source="matching", ref_id=m.id, payload={
-            "listing_id": str(m.listing_id), "proposed": str(m.product_id),
-            "decided": str(body.product_id), "method": m.method, "candidates": m.candidates}))
-    m.product_id = body.product_id
-    m.status = "confirmed" if body.product_id else "rejected"
-    m.method, m.confidence, m.reason = "human", 1.0, "decided by the seller"
-    db.flush()
+    try:
+        m = decide_match(db, match_id, body.product_id)
+    except ActionError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
     return {"status": m.status}
 
 

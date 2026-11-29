@@ -142,6 +142,18 @@ export interface CertificateOut {
   extraction: { needs_review?: string[]; notes?: string[]; confidence?: Record<string, number> };
 }
 
+export interface ProposalOut {
+  id: string;
+  message_id: string;
+  kind: "resolve_exception" | "decide_match" | "create_share_link" | "rerun_reconciliation";
+  summary: string;
+  reason: string | null;
+  status: "pending" | "approved" | "rejected" | "expired" | "failed";
+  result: Record<string, unknown> | null;
+  expires_at: string;
+  share_url: string | null;
+}
+
 export interface AnswerOut {
   message_id: string;
   text: string;
@@ -150,6 +162,7 @@ export interface AnswerOut {
   route: string | null;
   steps: { tool: string; args: Record<string, unknown>; ok: boolean; preview: string }[];
   cached: boolean;
+  proposals: ProposalOut[];
 }
 
 export interface ForecastWeek { week_start: string; p10: number; p50: number; p90: number }

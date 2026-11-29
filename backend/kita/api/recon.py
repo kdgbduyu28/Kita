@@ -1,4 +1,4 @@
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -9,6 +9,7 @@ from sqlalchemy import case, func, select
 from kita.ai.explainer import explain
 from kita.ai.router import AllRoutesFailed, routes_for
 from kita.auth.deps import CurrentUser, SellerDB
+from kita.domain.actions import ActionError, resolve_exception
 from kita.domain.reconciliation import run_reconciliation
 from kita.integrations.webhook import send_exceptions
 from kita.models import BankTransaction, Channel, MoneyEvent, Order, Payout, PayoutDepositMatch
@@ -118,13 +119,10 @@ def _get_exc(db: SellerDB, exc_id: UUID) -> ExceptionRow:
 
 @router.post("/exceptions/{exc_id}/resolve")
 def resolve(db: SellerDB, exc_id: UUID, body: ResolveIn) -> ExceptionOut:
-    row = _get_exc(db, exc_id)
-    if row.status != "open":
-        raise HTTPException(409, f"this exception is already {row.status}")
-    row.status = body.status
-    row.resolution_note = body.note.strip()[:1000] or None
-    row.resolved_at = datetime.now(UTC)
-    db.flush()
+    try:
+        row = resolve_exception(db, exc_id, body.status, body.note)
+    except ActionError as exc:
+        raise HTTPException(exc.status, exc.message) from exc
     return _exc_out(row)
 
 

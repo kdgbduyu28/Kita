@@ -1,6 +1,6 @@
 # Kita: design
 
-*2026-11-29. Status: approved by the owner ("go with best"); Plans 1–9 coded, unverified.*
+*2026-11-29. Status: approved by the owner ("go with best"); Plans 1–10 coded, unverified.*
 
 Kita ("income", also "to see") is a web app that gives a Philippine online seller one accurate
 view of their money across every channel they sell on. It shows what each channel paid out

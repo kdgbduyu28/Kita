@@ -68,3 +68,23 @@ class MCPToken(Timestamps, Base):
     seller_id: Mapped[UUID] = mapped_column(ForeignKey("kita.sellers.id", ondelete="CASCADE"))
     label: Mapped[str] = mapped_column(String(80), default="MCP client")
     revoked: Mapped[bool] = mapped_column(default=False)
+
+
+class CopilotProposal(UUIDPk, Timestamps, Base):
+    __tablename__ = "copilot_proposals"
+
+    seller_id: Mapped[UUID] = mapped_column(ForeignKey("kita.sellers.id", ondelete="CASCADE"))
+    message_id: Mapped[UUID] = mapped_column(
+        ForeignKey("kita.copilot_messages.id", ondelete="CASCADE")
+    )
+    kind: Mapped[str] = mapped_column(String(30))
+    args: Mapped[dict[str, Any]] = mapped_column(JSONB)
+    summary: Mapped[str]
+    reason: Mapped[str | None]
+    status: Mapped[str] = mapped_column(String(10), default="pending")
+    result: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+    decided_by: Mapped[UUID | None] = mapped_column(
+        ForeignKey("kita.users.id", ondelete="SET NULL")
+    )
+    decided_at: Mapped[datetime | None]
+    expires_at: Mapped[datetime]
