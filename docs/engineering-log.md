@@ -77,3 +77,16 @@ by SKU would have been double-counted on the Products page.
 Postgres 17 with pgvector), `uv sync`, `npm install`, then `make test`, `make lint` and a
 browser check of every page. External APIs (PayMongo, Xendit, Shopify, Xero, Gemini) are written
 from their public docs and are unverified until the owner's test accounts exist.
+
+## First verification pass (2026-11-29)
+
+Run against Postgres.app 17.10 + pgvector 0.8.2 (`scripts/pg.sh`). Results: 183 backend tests,
+15 frontend tests, ruff, mypy and `tsc -b` all pass; every page checked in a browser on the seeded
+demo (9,663 orders, 42 exceptions); a lender link opened as JSON, web page and PDF.
+
+Found and fixed: `SUM(bigint)` returning Decimal in the anomaly code; mcp 2.x renaming `FastMCP`
+to `MCPServer` (the MCP server would not have started); the peso sign missing from PDF fonts;
+`Waterfall.tsx` and `waterfall.ts` colliding on a case-insensitive disk; dev share links pointing
+at the API port; one test using a shop name shorter than the validator allows.
+
+Still unverified: AI features against a real model (no Ollama installed), live connectors.
