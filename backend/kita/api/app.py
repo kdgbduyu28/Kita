@@ -1,3 +1,4 @@
+import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -27,7 +28,8 @@ def create_app() -> FastAPI:
 
     @root.get("/health")
     def health() -> dict[str, str]:
-        return {"status": "ok"}
+        # Render sets RENDER_GIT_COMMIT; the deploy workflow waits for it to match.
+        return {"status": "ok", "commit": os.environ.get("RENDER_GIT_COMMIT", "")}
 
     app.include_router(root)
 

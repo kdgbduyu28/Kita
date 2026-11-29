@@ -9,4 +9,5 @@ RUN uv sync --frozen --no-dev && useradd --create-home kita
 USER kita
 ENV PATH="/app/.venv/bin:$PATH"
 EXPOSE 8000
-CMD ["uvicorn", "kita.api.app:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers", "--forwarded-allow-ips", "*"]
+# Render passes the port in $PORT; elsewhere it defaults to 8000.
+CMD ["sh", "-c", "exec uvicorn kita.api.app:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips '*'"]

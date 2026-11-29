@@ -63,11 +63,11 @@ per model, so model choices are measured rather than assumed. See [evals/README.
 ## Architecture
 
 ```
-React SPA (Cloudflare Pages) ──/api/*──▶ Pages Function proxy ──▶ FastAPI (Azure Container Apps, scale to zero)
+React SPA (Cloudflare Pages) ──/api/*──▶ Pages Function proxy ──▶ FastAPI (Render free, sleeps when idle)
                                                                        │  job queue (Postgres SKIP LOCKED)
                                                        Supabase Postgres 17: schema `kita` (forced RLS per seller),
                                                        schema `copilot` (read-only views), pgvector
-GitHub Actions: CI · deploy (GHCR image, OIDC to Azure, migrations, RAG ingest) · nightly demo reset + forecasts · sync tick
+GitHub Actions: CI · deploy (migrations, RAG ingest, Render deploy hook) · nightly demo reset + forecasts · sync tick
 ```
 
 - **Backend**: Python 3.12, FastAPI, SQLAlchemy 2, Alembic, psycopg 3. Money is integer centavos

@@ -1,4 +1,4 @@
-# Wake the scaled-to-zero API every few hours so scheduled syncs run.
+# Wake the sleeping API every few hours so scheduled syncs run.
 name: Sync tick
 
 on:

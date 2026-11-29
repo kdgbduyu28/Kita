@@ -1,0 +1,28 @@
+# Render Blueprint: Kita's API as a free web service.
+# Render → New → Blueprint → pick this repo. It asks for the values marked sync: false.
+services:
+  - type: web
+    name: kita-api
+    runtime: docker
+    plan: free
+    region: singapore # next to the Supabase database (ap-southeast-1)
+    dockerContext: backend
+    dockerfilePath: backend/Dockerfile
+    # GitHub Actions migrates the database first, then calls the deploy hook.
+    autoDeployTrigger: off
+    healthCheckPath: /api/v1/health
+    envVars:
+      - key: KITA_DATABASE_URL
+        sync: false # the same Supabase Session pooler string as the GitHub secret
+      - key: KITA_SECRET_KEY
+        generateValue: true
+      - key: KITA_INTERNAL_SECRET
+        sync: false # the same value as the GitHub secret, for the Sync tick workflow
+      - key: KITA_FERNET_KEY
+        sync: false # python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+      - key: KITA_COOKIE_SECURE
+        value: "true"
+      - key: KITA_WORKER
+        value: inprocess
+      - key: KITA_GEMINI_API_KEY
+        sync: false # optional; without it the copilot uses its rules-only fallback

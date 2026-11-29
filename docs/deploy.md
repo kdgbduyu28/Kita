@@ -1,7 +1,6 @@
 # Deploying Kita
 
-Kita runs at ₱0: Azure Container Apps (monthly free allowance) for the API, Supabase's free
-Postgres, Cloudflare Pages for the web app, and GitHub Actions for CI, deploys and the nightly
+Kita runs at ₱0: Render's free web service for the API, Supabase's free Postgres, Cloudflare Pages for the web app, and GitHub Actions for CI, deploys and the nightly
 demo reset. Everything below is one-time setup by the owner.
 
 ## 1. Supabase (database)
@@ -14,34 +13,32 @@ demo reset. Everything below is one-time setup by the owner.
    migration also revokes `anon` and `authenticated` from it. Don't add `kita` to the exposed
    schemas.
 
-## 2. Azure (API)
+## 2. Render (API)
 
-1. Create a resource group `kita` in **Southeast Asia**.
-2. Create a Container Apps environment (consumption plan) and a container app `kita-api`:
-   - image: any placeholder for now (the deploy workflow replaces it)
-   - ingress: external, target port **8000**
-   - scale: **min replicas 0, max 1**; CPU 0.25, memory 0.5 Gi
-   - secrets / env vars: `KITA_DATABASE_URL`, `KITA_SECRET_KEY` (a long random string),
-     `KITA_COOKIE_SECURE=true`, `KITA_FERNET_KEY` (from
-     `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`),
-     `KITA_INTERNAL_SECRET`, `KITA_WORKER=inprocess`, and optionally `KITA_GEMINI_API_KEY`,
-     `KITA_TURNSTILE_SECRET`, `KITA_WEBHOOK_URL` / `KITA_WEBHOOK_SECRET`
-3. The image is on GitHub Container Registry and public, so no Azure registry is needed.
-4. Create an app registration with a **federated credential** for this GitHub repo, branch
-   `main` (OIDC), and give it the *Contributor* role on resource group `kita`.
-5. Cost Management → Budgets → a budget of **US$1** with an email alert, so any charge is noticed
-   at once.
+1. Render → **New** → **Blueprint** → pick this repo. It reads `render.yaml` and creates the
+   free web service `kita-api` in Singapore, built from `backend/Dockerfile`.
+2. Fill in the values it asks for: `KITA_DATABASE_URL` (the same string as above),
+   `KITA_INTERNAL_SECRET` (any long random string; the same goes in GitHub), `KITA_FERNET_KEY`
+   (from `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`)
+   and optionally `KITA_GEMINI_API_KEY`. `KITA_SECRET_KEY` is generated for you.
+3. Auto-deploy is off: GitHub Actions migrates the database first and then calls Render.
+   Settings → **Deploy Hook** → copy the URL for the `RENDER_DEPLOY_HOOK` secret.
+4. Note the service URL (`https://kita-api-xxxx.onrender.com`) for `API_ORIGIN`.
+
+The free service sleeps after 15 idle minutes; the first request after that takes about a
+minute. Free instance hours are shared by every free service in the workspace (750 a month),
+and a sleeping service uses none.
 
 ## 3. Cloudflare Pages (web app)
 
 - Project `kita-ph` (if the name is taken, pick another and note it in the README).
 - Root `frontend`, build `npm run build`, output `dist`.
-- Environment variable `API_ORIGIN=https://kita-api.<env-hash>.southeastasia.azurecontainerapps.io`.
+- Environment variable `API_ORIGIN=https://kita-api-xxxx.onrender.com`.
 - `functions/api/[[path]].ts` forwards `/api/*` to the API, so cookies stay first-party.
 
 ## 4. GitHub secrets
 
-`KITA_DATABASE_URL`, `AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`, `API_ORIGIN`,
+`KITA_DATABASE_URL`, `RENDER_DEPLOY_HOOK`, `API_ORIGIN` (the Render URL) and
 `KITA_INTERNAL_SECRET` (for the **Sync tick** workflow).
 
 Cloudflare Pages also takes `VITE_TURNSTILE_SITE_KEY` (build-time) if you turn on Turnstile.
@@ -50,5 +47,5 @@ Finally add the repository **variable** (Settings → Secrets and variables → 
 Variables) `KITA_DEPLOYED` = `true`. Until it's set, Deploy API, Nightly demo reset and Sync tick
 skip instead of failing.
 
-Then push to `main`. CI runs; when it passes, **Deploy API** builds the image, migrates Supabase
-and rolls the container app. Run **Nightly demo reset** once by hand to seed the demo seller.
+Then push to `main`. CI runs; when it passes, **Deploy API** migrates Supabase, calls Render's
+deploy hook and waits until the health check reports the new commit. Run **Nightly demo reset** once by hand to seed the demo seller.
