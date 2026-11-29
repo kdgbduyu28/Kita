@@ -31,9 +31,9 @@ and a sleeping service uses none.
 
 ## 3. Cloudflare Pages (web app)
 
-- Project `kita-ph` (if the name is taken, pick another and note it in the README).
-- Root `frontend`, build `npm run build`, output `dist`.
-- Environment variable `API_ORIGIN=https://kita-api-xxxx.onrender.com`.
+- Direct upload, like the other projects: `cd frontend && npm run build && npx wrangler pages deploy --branch main`.
+  `frontend/wrangler.toml` names the project (`kita-ph`, served at kita-ph-aa0.pages.dev) and sets
+  `API_ORIGIN` to the Render URL.
 - `functions/api/[[path]].ts` forwards `/api/*` to the API, so cookies stay first-party.
 
 ## 4. GitHub secrets

@@ -6,6 +6,9 @@ what tax was withheld under RR 16-2023 and whether the BIR Form 2307s match, how
 coming in the next 13 weeks, and how much the seller could safely borrow, in a report they can
 share with a lender.
 
+**Live demo: [kita-ph-aa0.pages.dev](https://kita-ph-aa0.pages.dev)** (click *Try the demo*; the API
+sleeps when idle, so the first load can take a minute).
+
 > Portfolio project, built to run at ₱0. All demo data is synthetic, fee rates are illustrative,
 > and nothing here is tax or credit advice.
 
