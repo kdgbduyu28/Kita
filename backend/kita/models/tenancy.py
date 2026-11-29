@@ -29,6 +29,8 @@ class AuthSession(Timestamps, Base):
     __tablename__ = "auth_sessions"
 
     token_hash: Mapped[bytes] = mapped_column(LargeBinary, primary_key=True)
-    user_id: Mapped[UUID] = mapped_column(ForeignKey("kita.users.id", ondelete="CASCADE"), index=True)
+    user_id: Mapped[UUID] = mapped_column(
+        ForeignKey("kita.users.id", ondelete="CASCADE"), index=True
+    )
     csrf_token: Mapped[str]
     expires_at: Mapped[datetime]

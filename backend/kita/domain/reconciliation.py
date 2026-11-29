@@ -102,17 +102,17 @@ def match_deposits(db: Session, as_of: date) -> tuple[int, list[ExceptionDraft]]
         .order_by(BankTransaction.posted_on, BankTransaction.id)
     ).all()
     by_amount: defaultdict[tuple[str, int], list[tuple[UUID, date]]] = defaultdict(list)
-    for did, account, posted, amount in deposits:
-        by_amount[(account, amount)].append((did, posted))
+    for dep, account, posted, amount in deposits:
+        by_amount[(account, amount)].append((dep, posted))
     used: set[UUID] = set()
     matches: list[dict[str, Any]] = []
     unmatched = []
 
     def take(account: str, amount: int, earliest: date, latest: date) -> UUID | None:
-        for did, posted in by_amount.get((account, amount), []):
-            if did not in used and earliest <= posted <= latest:
-                used.add(did)
-                return did
+        for dep_id, posted in by_amount.get((account, amount), []):
+            if dep_id not in used and earliest <= posted <= latest:
+                used.add(dep_id)
+                return dep_id
         return None
 
     for p in payouts:
@@ -148,7 +148,8 @@ def match_deposits(db: Session, as_of: date) -> tuple[int, list[ExceptionDraft]]
                     amount_centavos=0, channel_id=a.channel_id,
                     evidence={"payout_ids": [str(a.id), str(b.id)], "bank_txn_ids": [str(did)]},
                     facts={"channel": names[a.channel_id], "payouts": f"{a.external_id} and "
-                           f"{b.external_id}", "total": format_php(a.amount_centavos + b.amount_centavos)},
+                           f"{b.external_id}",
+                           "total": format_php(a.amount_centavos + b.amount_centavos)},
                 ))
     for p in unmatched:
         if p.id in combined:
@@ -185,8 +186,9 @@ def find_stuck_cod(db: Session, as_of: date) -> list[ExceptionDraft]:
             kind="stuck_cod", key=str(oid), severity="medium",
             title=f"COD order {ext} on {names[cid]} was delivered but never paid out",
             amount_centavos=int(amount), channel_id=cid, evidence={"order_ids": [str(oid)]},
-            facts={"channel": names[cid], "order": ext, "completed_on": done.isoformat(),
-                   "days": (as_of - done).days, "amount": format_php(int(amount))},
+            # completed_on is non-null here: the query filters on it.
+            facts={"channel": names[cid], "order": ext, "completed_on": done.isoformat(),  # type: ignore[union-attr]
+                   "days": (as_of - done).days, "amount": format_php(int(amount))},  # type: ignore[operator]
         )
         for oid, ext, cid, done, amount in rows
     ]
@@ -233,10 +235,10 @@ def find_duplicate_fees(db: Session) -> list[ExceptionDraft]:
     return [
         ExceptionDraft(
             kind="duplicate_fee", key=f"{oid}:{type_}", severity="high",
-            title=f"{names[cid]} charged the {label[type_]} {n} times on order {orders[oid]}",
+            title=f"{names[cid]} charged the {label[type_]} {n} times on order {orders[oid]}",  # type: ignore[index]
             amount_centavos=-int(fee) * (n - 1), channel_id=cid,
             evidence={"order_ids": [str(oid)], "event_ids": [str(i) for i in ids]},
-            facts={"channel": names[cid], "order": orders[oid], "fee": label[type_],
+            facts={"channel": names[cid], "order": orders[oid], "fee": label[type_],  # type: ignore[index]
                    "times": n, "extra": format_php(-int(fee) * (n - 1))},
         )
         for oid, type_, cid, n, ids, fee in rows
@@ -251,7 +253,8 @@ def find_unusual_payouts(db: Session) -> list[ExceptionDraft]:
         word = "more" if s.z > 0 else "less"
         drafts.append(ExceptionDraft(
             kind="unusual_payout", key=str(s.payout_id), severity="low",
-            title=f"{s.channel_name} kept {s.take_rate:.1%} of sales in one payout, {word} than usual",
+            title=(f"{s.channel_name} kept {s.take_rate:.1%} of sales in one payout, "
+                   f"{word} than usual"),
             amount_centavos=0, channel_id=s.channel_id,
             evidence={"payout_ids": [str(s.payout_id)]},
             facts={"channel": s.channel_name, "rate": f"{s.take_rate:.1%}", "z": round(s.z, 1),

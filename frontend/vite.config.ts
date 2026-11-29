@@ -7,7 +7,8 @@ export default defineConfig({
   server: {
     port: 5173,
     // Same origin for the browser in dev too: Vite forwards /api to FastAPI.
-    proxy: { "/api": "http://localhost:8000" },
+    // xfwd sends X-Forwarded-Host, so share links point at the web app like in production.
+    proxy: { "/api": { target: process.env.KITA_API_URL ?? "http://localhost:8000", xfwd: true } },
   },
   test: {
     environment: "jsdom",

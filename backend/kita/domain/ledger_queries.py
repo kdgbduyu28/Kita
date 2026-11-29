@@ -24,7 +24,7 @@ def decode_cursor(cursor: str) -> tuple[date, UUID]:
         raise ValueError("bad cursor") from exc
 
 
-def _event_select() -> Select[tuple[MoneyEvent, str, str | None]]:
+def _event_select() -> Select[MoneyEvent, str, str]:
     return (
         select(MoneyEvent, Channel.kind, Order.external_id)
         .join(Channel, Channel.id == MoneyEvent.channel_id)

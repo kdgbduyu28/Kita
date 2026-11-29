@@ -35,13 +35,13 @@ class ClaudeProvider:
         ]
         content.append({"type": "text", "text": prompt})
         try:
-            resp = self._client.beta.messages.create(
+            resp = self._client.beta.messages.create(  # type: ignore[call-overload]
                 model=self.model,
                 max_tokens=16000,
                 betas=["server-side-fallback-2026-07-01"],
                 fallbacks="default",
                 system=system,
-                messages=[{"role": "user", "content": content}],  # type: ignore[typeddict-item]
+                messages=[{"role": "user", "content": content}],
                 output_config={
                     "effort": "low",
                     "format": {"type": "json_schema", "schema": strict_schema(schema)},

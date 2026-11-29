@@ -24,7 +24,7 @@ export function Forecast() {
               <CartesianGrid vertical={false} stroke="#e7e5e4" />
               <XAxis dataKey="week" tick={{ fontSize: 11 }} />
               <YAxis tickFormatter={formatPhpShort} tick={{ fontSize: 11 }} width={64} />
-              <Tooltip formatter={(v) => (Array.isArray(v) ? `${formatPhp(v[0])} to ${formatPhp(v[1])}` : formatPhp(Number(v)))} />
+              <Tooltip formatter={(v) => (Array.isArray(v) ? `${formatPhp(Number(v[0]))} to ${formatPhp(Number(v[1]))}` : formatPhp(Number(v)))} />
               <Area dataKey="band" stroke="none" fill="#0f8a4b" fillOpacity={0.15} isAnimationActive={false} name="80% range" />
               <Line dataKey="p50" stroke="#0f8a4b" strokeWidth={2} dot={false} isAnimationActive={false} name="Expected" />
             </ComposedChart>

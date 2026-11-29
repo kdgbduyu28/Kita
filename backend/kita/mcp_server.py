@@ -15,14 +15,16 @@ import sys
 from collections.abc import Callable
 from uuid import UUID
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
 from sqlalchemy import select
 
 from kita.copilot import tools
 from kita.db import seller_session, system_session
 from kita.models import MCPToken
 
-mcp = FastMCP("kita")
+mcp = MCPServer(
+    "kita", instructions="Read-only tools over one Philippine online seller's Kita ledger."
+)
 
 
 def _seller_from_token() -> UUID:
@@ -55,7 +57,7 @@ def month_summary(month: str) -> str:
 
 @mcp.tool()
 def open_exceptions() -> str:
-    """Problems Kita found in payouts, deposits, COD, refunds, fees and 2307s that are still open."""
+    """Open problems Kita found in payouts, deposits, COD, refunds, fees and 2307s."""
     return _run(tools.open_exceptions)
 
 
@@ -75,7 +77,9 @@ def query_ledger(sql: str) -> str:
     return _run(tools.query_ledger, sql=sql)
 
 
-query_ledger.__doc__ = "One read-only SQL SELECT over the seller's ledger views. " + tools.SCHEMA_HELP
+query_ledger.__doc__ = (
+    "One read-only SQL SELECT over the seller's ledger views. " + tools.SCHEMA_HELP
+)
 mcp.tool()(query_ledger)
 
 

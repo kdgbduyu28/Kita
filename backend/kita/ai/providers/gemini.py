@@ -2,6 +2,7 @@
 used to improve Google's products."""
 
 import time
+from typing import Any
 
 from kita.ai.llm import LLMResult, ProviderUnavailable, RateLimited, T, parse_json_as
 
@@ -19,7 +20,7 @@ class GeminiProvider:
         from google import genai
         from google.genai import errors, types
 
-        contents: list[object] = [
+        contents: list[Any] = [
             types.Part.from_bytes(data=img, mime_type="image/png") for img in images or []
         ]
         contents.append(prompt)

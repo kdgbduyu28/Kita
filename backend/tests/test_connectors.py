@@ -158,7 +158,7 @@ def test_signup_and_tick(client: TestClient, db_url: str, monkeypatch: pytest.Mo
     me = client.get("/api/v1/auth/me").json()
     assert me["seller"]["name"] == "Ana's Bags"
     assert {c["kind"] for c in client.get("/api/v1/channels").json()} == {"shopee", "lazada", "tiktok"}
-    dup = client.post("/api/v1/auth/signup", json={"shop_name": "X", "email": "ANA@example.com", "password": "long-enough-pw"})
+    dup = client.post("/api/v1/auth/signup", json={"shop_name": "X Shop", "email": "ANA@example.com", "password": "long-enough-pw"})
     assert dup.status_code == 409
     assert client.post("/api/v1/internal/tick").status_code == 404
     monkeypatch.setattr(get_settings(), "internal_secret", "s3cret")

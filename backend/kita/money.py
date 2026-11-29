@@ -35,6 +35,11 @@ def format_php(centavos: int) -> str:
     return f"{sign}₱{whole:,}.{frac:02d}"
 
 
+def format_php_ascii(centavos: int) -> str:
+    """PHP 1,234.50, for PDFs: the standard PDF fonts have no ₱ glyph."""
+    return format_php(centavos).replace("₱", "PHP ")
+
+
 def pct(amount_centavos: int, rate: Decimal) -> int:
     """amount × rate, rounded half-up (away from zero) to the centavo."""
     value = (Decimal(amount_centavos) * rate).quantize(Decimal("1"), rounding=ROUND_HALF_UP)

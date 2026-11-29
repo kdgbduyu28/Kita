@@ -93,11 +93,18 @@ cd backend && uv run --group ingest python -m kita.rag.ingest   # build the RAG 
 ollama pull qwen3:8b      # optional: a local model for the AI features and evals
 ```
 
+No Docker? `scripts/pg.sh init` runs Postgres 17 + pgvector from Postgres.app on port 5435
+(data in an APFS sparse image on an external disk; set `KITA_PGDATA` to put it anywhere), then
+`export KITA_DATABASE_URL=postgresql+psycopg://kita:kita@localhost:5435/kita` and run the same
+`make migrate seed test`. For Vite, `KITA_API_URL` points the `/api` proxy at another API port.
+
 Deployment: [docs/deploy.md](docs/deploy.md). Automation example: [integrations/n8n](integrations/n8n).
 
 ## Status
 
-Plans 1–10 of the [design](docs/superpowers/specs/2026-11-29-kita-design.md) are written
-([plans](docs/superpowers/plans/)). **Nothing has been run yet**: no test suite, type check or
-build has been run, and the live connectors (PayMongo, Xendit, Shopify, Xero) haven't been tried
-against their test APIs. See the [engineering log](docs/engineering-log.md).
+Plans 1–10 of the [design](docs/superpowers/specs/2026-11-29-kita-design.md) are built
+([plans](docs/superpowers/plans/)). The backend and frontend test suites, ruff, mypy and the
+TypeScript check pass locally against Postgres 17 + pgvector, and every page has been checked in
+a browser on the seeded demo. Not yet verified: the copilot and "Ask AI" against a real model
+(no local model was installed for the check), and the live connectors (PayMongo, Xendit,
+Shopify, Xero) against their test APIs. See the [engineering log](docs/engineering-log.md).

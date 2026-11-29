@@ -46,3 +46,10 @@ def test_pct_half_up() -> None:
 @given(st.integers(min_value=-10**12, max_value=10**12))
 def test_format_parse_roundtrip(c: int) -> None:
     assert parse_php(format_php(c)) == c
+
+
+def test_ascii_format_for_pdfs_round_trips() -> None:
+    from kita.money import format_php_ascii
+
+    assert format_php_ascii(-123_450) == "-PHP 1,234.50"
+    assert parse_php(format_php_ascii(123_450)) == 123_450

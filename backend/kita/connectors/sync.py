@@ -60,7 +60,8 @@ def upsert_batch(db: Session, channel: Channel, batch: Batch) -> tuple[int, int]
             db.add(OrderLine(seller_id=sid, order_id=order_id, listing_id=listing_id, qty=qty,
                              unit_price_centavos=unit))
 
-    orders = _ids(db, Order, cid, {e.order_external_id for e in batch.events if e.order_external_id})
+    order_refs = {e.order_external_id for e in batch.events if e.order_external_id}
+    orders = _ids(db, Order, cid, order_refs)
     payouts = _ids(db, Payout, cid, {e.payout_external_id for e in batch.events
                                      if e.payout_external_id})
     for e in batch.events:

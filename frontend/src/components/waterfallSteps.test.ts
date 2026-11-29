@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { OverviewOut } from "../api/types";
-import { toWaterfallSteps } from "./waterfall";
+import { toWaterfallSteps } from "./waterfallSteps";
 
 const base: OverviewOut = {
   month: "2026-11",

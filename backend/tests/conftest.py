@@ -80,3 +80,11 @@ def client(db_url: str):  # type: ignore[no-untyped-def]
     from kita.api.app import create_app
 
     return TestClient(create_app())
+
+
+@pytest.fixture(scope="session")
+def demo_truth():  # type: ignore[no-untyped-def]
+    """The demo generator's ground truth (seed 7), shared by demo, import and recon tests."""
+    from kita.demo.generate import generate
+
+    return generate(7)

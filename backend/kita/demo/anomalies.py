@@ -90,7 +90,8 @@ def inject_combined_deposit(ids: IdGen, truth: GroundTruth) -> None:
         truth.bank_txns.remove(t)
     combined = GBankTxn(
         ids("bank"), "bank", max(t.posted_on for t in old), a.amount_centavos + b.amount_centavos,
-        f"SHOPEE PH PAYOUT {a.reference}/{b.reference}", None, f"dep:{a.external_id}+{b.external_id}",
+        f"SHOPEE PH PAYOUT {a.reference}/{b.reference}", None,
+        f"dep:{a.external_id}+{b.external_id}",
     )
     truth.bank_txns.append(combined)
     truth.anomalies.append(

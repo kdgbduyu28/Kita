@@ -1,7 +1,7 @@
 import { Bar, BarChart, CartesianGrid, Cell, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import type { OverviewOut } from "../api/types";
 import { formatPhp, formatPhpShort } from "../lib/money";
-import { toWaterfallSteps } from "./waterfall";
+import { toWaterfallSteps } from "./waterfallSteps";
 
 const COLORS = { total: "#0f8a4b", down: "#dc6b4a", up: "#5b8def" };
 

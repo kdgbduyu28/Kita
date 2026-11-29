@@ -12,8 +12,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 
 from kita.ai.router import AllRoutesFailed, routes_for
-from kita.auth.deps import CurrentUser, SellerDB
 from kita.api.lender import share_url
+from kita.auth.deps import CurrentUser, SellerDB
 from kita.copilot.agent import answer
 from kita.domain.actions import PROPOSAL_TTL, ActionError, execute
 from kita.domain.reconciliation import ledger_as_of

@@ -11,7 +11,9 @@ from kita.money import parse_php
 
 F = TargetField
 KEYWORDS: dict[TargetField, list[str]] = {
-    F.order_external_id: ["order id", "order number", "order no", "order sn", "order/adjustment id"],
+    F.order_external_id: [
+        "order id", "order number", "order no", "order sn", "order/adjustment id",
+    ],
     F.settled_on: ["payout completed date", "statement date", "settlement time", "settlement date",
                    "release date", "payout date"],
     F.gross: ["product price", "item price credit", "subtotal before discounts", "item price",

@@ -19,7 +19,8 @@ def generate(seed: int = 7, end: date = DEMO_END, months: int = 12) -> GroundTru
     rng = random.Random(seed)
     ids = IdGen(seed)
     start = end - timedelta(days=round(months * 30.4))
-    truth = GroundTruth(seed=seed, start=start, end=end, seller_name="Lakbay Bags", slug="lakbay-bags")
+    truth = GroundTruth(seed=seed, start=start, end=end, seller_name="Lakbay Bags",
+                        slug="lakbay-bags")
 
     truth.channels = [GChannel(ids("channel"), p.kind, p.display_name) for p in PROFILES]
     truth.products, truth.listings = build_catalog(rng, ids, truth.channels)

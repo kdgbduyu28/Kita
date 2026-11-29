@@ -29,7 +29,8 @@ from kita.rag.search import search
 @dataclass
 class ToolResult:
     text: str
-    refs: dict[str, str] = field(default_factory=dict)  # ref → label, e.g. payout:<id> → "LAZADA-PO-00012"
+    # ref → label, e.g. payout:<id> → "LAZADA-PO-00012"
+    refs: dict[str, str] = field(default_factory=dict)
     ok: bool = True
 
 
@@ -165,10 +166,13 @@ def month_summary(db: Session, month: str) -> ToolResult:
 def withholding_status(db: Session) -> ToolResult:
     as_of = ledger_as_of(db) or date.today()
     rows = withholding_summary(db, as_of)
+    def cert(r: object) -> str:
+        v = getattr(r, "certificate_withheld", None)
+        return format_php(v) if v is not None else "none"
+
     return ToolResult("\n".join(
         f"- {r.channel_name} {r.period}: withheld {format_php(r.ledger_withheld)}, "
-        f"2307 {format_php(r.certificate_withheld) if r.certificate_withheld is not None else 'none'}"
-        f", status {r.status}" for r in rows) or "No withholding yet.")
+        f"2307 {cert(r)}, status {r.status}" for r in rows) or "No withholding yet.")
 
 
 def search_rules(db: Session, query: str) -> ToolResult:

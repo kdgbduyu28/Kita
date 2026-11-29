@@ -130,7 +130,8 @@ def confirm_certificate(db: SellerDB, cert_id: UUID, body: ConfirmIn) -> Certifi
         raise HTTPException(422, "unknown channel")
     cert.channel_id = body.channel_id
     cert.period = body.period
-    cert.payor_name, cert.payor_tin, cert.payee_tin = body.payor_name, body.payor_tin, body.payee_tin
+    cert.payor_name, cert.payor_tin = body.payor_name, body.payor_tin
+    cert.payee_tin = body.payee_tin
     cert.atc = body.atc
     cert.income_payment_centavos = body.income_payment
     cert.tax_withheld_centavos = body.tax_withheld

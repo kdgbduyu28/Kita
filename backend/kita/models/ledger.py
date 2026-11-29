@@ -84,7 +84,9 @@ class OrderLine(UUIDPk, Base):
     __table_args__ = (CheckConstraint("qty > 0", name="qty_positive"),)
 
     seller_id: Mapped[UUID] = seller_fk()
-    order_id: Mapped[UUID] = mapped_column(ForeignKey("kita.orders.id", ondelete="CASCADE"), index=True)
+    order_id: Mapped[UUID] = mapped_column(
+        ForeignKey("kita.orders.id", ondelete="CASCADE"), index=True
+    )
     listing_id: Mapped[UUID] = mapped_column(ForeignKey("kita.listings.id", ondelete="CASCADE"))
     qty: Mapped[int]
     unit_price_centavos: Mapped[int] = mapped_column(BigInteger)

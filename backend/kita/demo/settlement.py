@@ -155,7 +155,8 @@ def make_deposits(
             n += 1
             amount = -rng.randint(10, 30) * 10_000
             txns.append(
-                GBankTxn(ids("bank"), "bank", d, amount, "COURIER WALLET TOP-UP", None, f"debit:{n}")
+                GBankTxn(ids("bank"), "bank", d, amount, "COURIER WALLET TOP-UP", None,
+                         f"debit:{n}")
             )
         d += timedelta(days=1)
     return txns

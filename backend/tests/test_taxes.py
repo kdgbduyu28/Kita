@@ -35,7 +35,7 @@ def test_certificate_pdf_has_text_layer() -> None:
     pdf = render_certificate(CertificateFacts("shopee", "2026-Q1", "Payor (demo)", "000-111-222-00000",
                                               "Payee", "123-456-789-00000", 1_000_000, 10_000))
     text = pdf_text(pdf)
-    assert "SAMPLE CERTIFICATE" in text and "₱100.00" in text
+    assert "SAMPLE CERTIFICATE" in text and "PHP 100.00" in text
 
 
 def _f(v: str | None, c: float = 0.95) -> Field2307:

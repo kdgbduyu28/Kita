@@ -99,7 +99,8 @@ def apply_import(
         try:
             parsed.append(parse_row(cells, table.headers, mapping))
         except RowError as exc:
-            result.rejected.append({"row": n, "order": cells[0] if cells else "", "reason": str(exc)})
+            result.rejected.append(
+                {"row": n, "order": cells[0] if cells else "", "reason": str(exc)})
     result.rows_ok = len(parsed)
 
     # Orders we haven't seen get a minimal record, so every event belongs to an order.

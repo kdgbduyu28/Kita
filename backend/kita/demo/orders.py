@@ -71,7 +71,8 @@ def generate_orders(
                 method = "card" if rng.random() < 0.6 else "ewallet"
             else:
                 method = "cod" if rng.random() < prof.cod_share else "ewallet"
-            seller_voucher = min(rng.randint(20, 100) * 100, gross // 2) if rng.random() < 0.2 else 0
+            voucher = min(rng.randint(20, 100) * 100, gross // 2)
+            seller_voucher = voucher if rng.random() < 0.2 else 0
             platform_voucher = (
                 rng.randint(10, 150) * 100 if prof.is_marketplace and rng.random() < 0.25 else 0
             )

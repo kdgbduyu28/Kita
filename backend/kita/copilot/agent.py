@@ -152,7 +152,7 @@ def answer(
                if must_answer else "Reply with the next step: one tool call, or the answer.")
         )
 
-        def validate(step: AgentStep) -> None:
+        def validate(step: AgentStep, must_answer: bool = must_answer) -> None:
             if step.kind == "tool":
                 if must_answer:
                     raise InvalidOutput("no more tool calls; answer now")

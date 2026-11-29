@@ -1,6 +1,14 @@
 from kita.models.base import Base
+from kita.models.copilot import (
+    CopilotMessage,
+    CopilotProposal,
+    EvalCandidate,
+    MCPToken,
+    RagChunk,
+    RagDocument,
+)
+from kita.models.imports import ColumnMappingRow, Import, LLMCall
 from kita.models.jobs import Job, SyncRun
-from kita.models.lender import Forecast, ShareLink, ShareView
 from kita.models.ledger import (
     BankTransaction,
     Channel,
@@ -11,15 +19,7 @@ from kita.models.ledger import (
     Payout,
     Product,
 )
-from kita.models.copilot import (
-    CopilotMessage,
-    CopilotProposal,
-    EvalCandidate,
-    MCPToken,
-    RagChunk,
-    RagDocument,
-)
-from kita.models.imports import ColumnMappingRow, Import, LLMCall
+from kita.models.lender import Forecast, ShareLink, ShareView
 from kita.models.matching import ListingProductMatch
 from kita.models.recon import ExceptionRow, PayoutDepositMatch
 from kita.models.rules import Rule

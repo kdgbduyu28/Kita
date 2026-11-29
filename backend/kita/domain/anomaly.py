@@ -52,8 +52,9 @@ def payout_take_rates(db: Session) -> list[PayoutStat]:
     ).all()
     by_channel: defaultdict[UUID, list[tuple[UUID, str, int, int, float]]] = defaultdict(list)
     for pid, cid, name, amount, sale_sum in rows:
-        if sale_sum and sale_sum > 0:
-            by_channel[cid].append((pid, name, amount, int(sale_sum), 1 - amount / sale_sum))
+        sale_sum = int(sale_sum or 0)  # SUM(bigint) comes back as Decimal
+        if sale_sum > 0:
+            by_channel[cid].append((pid, name, amount, sale_sum, 1 - amount / sale_sum))
     stats: list[PayoutStat] = []
     for cid, items in by_channel.items():
         zs = robust_z([t[4] for t in items]) if len(items) >= MIN_HISTORY else [0.0] * len(items)

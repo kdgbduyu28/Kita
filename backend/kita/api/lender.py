@@ -259,7 +259,7 @@ def render_report_pdf(r: LenderReport) -> bytes:
     from reportlab.lib.pagesizes import A4
     from reportlab.pdfgen import canvas
 
-    from kita.money import format_php
+    from kita.money import format_php_ascii as format_php
 
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A4)

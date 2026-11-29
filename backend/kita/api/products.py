@@ -111,7 +111,7 @@ def products(db: SellerDB) -> list[ProductOut]:
         .where(Order.status.in_(("completed", "delivered")))
         .group_by(matched.c.product_id, Channel.display_name)
     ).all()
-    counts = dict(db.execute(select(matched.c.product_id, func.count()).group_by(
+    counts: dict[UUID, int] = dict(db.execute(select(matched.c.product_id, func.count()).group_by(
         matched.c.product_id)).all())
     by: dict[UUID, tuple[dict[str, int], dict[str, int]]] = {}
     for pid, channel, qty, sales in units:

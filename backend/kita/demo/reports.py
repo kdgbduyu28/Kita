@@ -113,7 +113,7 @@ def settlement_rows(truth: GroundTruth, kind: str, month: date | None = None) ->
     grouped: defaultdict[tuple[UUID, UUID], dict[TargetField, int]] = defaultdict(lambda: defaultdict(int))
     for e in truth.events:
         if e.payout_id in payouts and e.order_id:
-            grouped[(e.order_id, e.payout_id)][type_to_field[e.type]] += e.amount_centavos
+            grouped[(e.order_id, e.payout_id)][type_to_field[e.type]] += e.amount_centavos  # type: ignore[index]
     rows: list[Row] = []
     for (order_id, payout_id), amounts in grouped.items():
         row: Row = {F.order_external_id: order_ext[order_id], F.settled_on: payouts[payout_id].paid_on}

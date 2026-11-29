@@ -70,7 +70,7 @@ def strict_schema(model: type[BaseModel]) -> dict[str, Any]:
     return result
 
 
-def parse_json_as(schema: type[T], text: str) -> T:
+def parse_json_as(schema: type[T], text: str) -> T:  # noqa: UP047
     try:
         return schema.model_validate_json(text)
     except ValueError as exc:
