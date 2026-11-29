@@ -46,5 +46,9 @@ demo reset. Everything below is one-time setup by the owner.
 
 Cloudflare Pages also takes `VITE_TURNSTILE_SITE_KEY` (build-time) if you turn on Turnstile.
 
+Finally add the repository **variable** (Settings → Secrets and variables → Actions →
+Variables) `KITA_DEPLOYED` = `true`. Until it's set, Deploy API, Nightly demo reset and Sync tick
+skip instead of failing.
+
 Then push to `main`. CI runs; when it passes, **Deploy API** builds the image, migrates Supabase
 and rolls the container app. Run **Nightly demo reset** once by hand to seed the demo seller.

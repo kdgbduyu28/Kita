@@ -8,6 +8,8 @@ on:
 
 jobs:
   reset:
+    # Skipped until the app is deployed (repo variable KITA_DEPLOYED=true).
+    if: vars.KITA_DEPLOYED == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
