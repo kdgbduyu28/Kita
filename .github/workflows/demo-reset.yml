@@ -6,6 +6,10 @@ on:
     - cron: "0 19 * * *" # 03:00 Asia/Manila
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   reset:
     # Skipped until the app is deployed (repo variable KITA_DEPLOYED=true).
@@ -15,7 +19,7 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v6
       - run: uv sync --no-dev
       - name: Reset demo
