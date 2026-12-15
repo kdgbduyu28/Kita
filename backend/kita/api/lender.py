@@ -2,6 +2,7 @@
 
 import hashlib
 import io
+import re
 from datetime import UTC, date, datetime, timedelta
 from typing import Any, Literal
 from uuid import UUID
@@ -11,7 +12,9 @@ from pydantic import BaseModel, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from kita.auth import limits
 from kita.auth.deps import CurrentUser, SellerDB
+from kita.auth.limits import client_ip
 from kita.db import seller_session, system_session
 from kita.domain.actions import create_share_link
 from kita.domain.capacity import borrowing_capacity
@@ -186,18 +189,41 @@ class LenderReport(BaseModel):
     notes: list[str]
 
 
-def _resolve(token: str) -> ShareLink:
+# The report is reached by a bearer token in the path: keep the URL out of Referer headers and
+# caches, and throttle guessing (per IP) and scraping of one link (per link).
+REPORT_HEADERS = {"Referrer-Policy": "no-referrer", "Cache-Control": "no-store",
+                  "X-Robots-Tag": "noindex"}
+LENDER_BAD_TOKENS_PER_IP = 10
+LENDER_VIEWS_PER_LINK = 60
+_TOKEN_SHAPE = re.compile(r"[A-Za-z0-9_-]{20,128}")
+
+
+def _resolve(token: str, request: Request) -> ShareLink:
+    ip = client_ip(request)
     with system_session() as db:
-        link = db.scalar(select(ShareLink).where(
-            ShareLink.token_hash == hashlib.sha256(token.encode()).digest()))
-    if link is None or link.revoked or link.expires_at <= datetime.now(UTC):
+        if limits.count(db, "lender_ip", ip) >= LENDER_BAD_TOKENS_PER_IP:
+            raise limits.too_many("too many invalid report links; try again later", REPORT_HEADERS)
+        link = None
+        if _TOKEN_SHAPE.fullmatch(token):
+            # Looked up by the SHA-256 of the token (unique index); the raw token is never stored.
+            link = db.scalar(select(ShareLink).where(
+                ShareLink.token_hash == hashlib.sha256(token.encode()).digest()))
+        if link is None or link.revoked or link.expires_at <= datetime.now(UTC):
+            limits.hit(db, "lender_ip", ip)
+            link = None
+        elif limits.count(db, "lender_link", str(link.id)) >= LENDER_VIEWS_PER_LINK:
+            raise limits.too_many("this report was opened too often; try again later",
+                                  REPORT_HEADERS)
+        else:
+            limits.hit(db, "lender_link", str(link.id))
+    if link is None:
         # Same answer for unknown, revoked and expired links.
-        raise HTTPException(404, "this report link isn't valid")
+        raise HTTPException(404, "this report link isn't valid", headers=REPORT_HEADERS)
     return link
 
 
 def _log_view(link: ShareLink, request: Request, fmt: str) -> None:
-    ip = request.headers.get("cf-connecting-ip") or (request.client.host if request.client else "")
+    ip = client_ip(request)
     with system_session() as db:
         db.add(ShareView(seller_id=link.seller_id, link_id=link.id, format=fmt,
                          ip_hash=hashlib.sha256(f"kita:{ip}".encode()).hexdigest() if ip else None,
@@ -239,20 +265,21 @@ def build_report(link: ShareLink) -> LenderReport:
 
 
 @router.get("/lender/reports/{token}")
-def lender_report(token: str, request: Request) -> LenderReport:
-    link = _resolve(token)
+def lender_report(token: str, request: Request, response: Response) -> LenderReport:
+    link = _resolve(token, request)
     _log_view(link, request, "json")
+    response.headers.update(REPORT_HEADERS)
     return build_report(link)
 
 
 @router.get("/lender/reports/{token}/pdf")
 def lender_report_pdf(token: str, request: Request) -> Response:
-    link = _resolve(token)
+    link = _resolve(token, request)
     _log_view(link, request, "pdf")
     pdf = render_report_pdf(build_report(link))
     disposition = 'attachment; filename="kita-lender-report.pdf"'
     return Response(pdf, media_type="application/pdf",
-                    headers={"Content-Disposition": disposition})
+                    headers={"Content-Disposition": disposition, **REPORT_HEADERS})
 
 
 def render_report_pdf(r: LenderReport) -> bytes:

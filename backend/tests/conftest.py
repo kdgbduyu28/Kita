@@ -55,7 +55,7 @@ def _clean(request: pytest.FixtureRequest) -> Iterator[None]:
         from kita.db import engine
 
         with engine.begin() as conn:
-            conn.execute(text("TRUNCATE kita.sellers CASCADE"))
+            conn.execute(text("TRUNCATE kita.sellers, kita.rate_limit_hits CASCADE"))
 
 
 @pytest.fixture

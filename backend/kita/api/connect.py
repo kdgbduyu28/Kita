@@ -6,15 +6,16 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-import httpx
 from fastapi import APIRouter, Header, HTTPException, Request, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select, text
 
 from kita.auth.deps import CurrentUser, SellerDB
+from kita.auth.limits import client_ip
 from kita.auth.passwords import hash_password
 from kita.auth.routes import _set_cookies
 from kita.auth.sessions import SESSION_TTL, create_session
+from kita.auth.turnstile import verify_turnstile
 from kita.config import get_settings
 from kita.crypto import CredentialsUnavailable, encrypt
 from kita.db import system_session
@@ -110,25 +111,9 @@ class SignupIn(BaseModel):
     turnstile_token: str | None = None
 
 
-def _verify_turnstile(token: str | None, ip: str | None) -> None:
-    secret = get_settings().turnstile_secret
-    if not secret:
-        return
-    if not token:
-        raise HTTPException(400, "please complete the human check")
-    try:
-        r = httpx.post("https://challenges.cloudflare.com/turnstile/v0/siteverify",
-                       data={"secret": secret, "response": token, "remoteip": ip or ""}, timeout=5)
-        ok = r.json().get("success") is True
-    except (httpx.HTTPError, ValueError):
-        ok = False
-    if not ok:
-        raise HTTPException(400, "the human check failed; try again")
-
-
 @router.post("/auth/signup", status_code=204)
 def signup(body: SignupIn, request: Request, response: Response) -> None:
-    _verify_turnstile(body.turnstile_token, request.client.host if request.client else None)
+    verify_turnstile(body.turnstile_token, client_ip(request) or None)
     base = re.sub(r"[^a-z0-9]+", "-", body.shop_name.lower()).strip("-")[:60] or "shop"
     with system_session() as db:
         if db.scalar(select(User).where(func.lower(User.email) == body.email.lower())):

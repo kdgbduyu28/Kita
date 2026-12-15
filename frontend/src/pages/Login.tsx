@@ -33,7 +33,7 @@ export function Login() {
 
   function onSubmit(e: FormEvent) {
     e.preventDefault();
-    void run(() => (mode === "signin" ? signIn(email, password) : signUp(shopName, email, password, turnstileToken())));
+    void run(() => (mode === "signin" ? signIn(email, password, turnstileToken()) : signUp(shopName, email, password, turnstileToken())));
   }
 
   return (
@@ -66,7 +66,8 @@ export function Login() {
             Password
             <input className="field mt-1 w-full" type="password" autoComplete={mode === "signin" ? "current-password" : "new-password"} value={password} onChange={(e) => setPassword(e.target.value)} required minLength={mode === "signup" ? 10 : 1} />
           </label>
-          {mode === "signup" && import.meta.env.VITE_TURNSTILE_SITE_KEY && (
+          {/* Sign-in needs the check after 3 failed attempts; sign-up always does. One widget serves both modes. */}
+          {import.meta.env.VITE_TURNSTILE_SITE_KEY && (
             <div className="cf-turnstile" data-sitekey={import.meta.env.VITE_TURNSTILE_SITE_KEY} />
           )}
           <button className="btn-ghost w-full" type="submit" disabled={busy}>

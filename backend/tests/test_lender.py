@@ -2,6 +2,7 @@ from collections.abc import Callable
 from datetime import UTC, date, datetime, timedelta
 from uuid import UUID
 
+import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import update
 
@@ -68,3 +69,57 @@ def test_expired_link_is_404(client: TestClient, db_url: str) -> None:
         db.execute(update(ShareLink).values(expires_at=datetime.now(UTC) - timedelta(seconds=1)))
     token = link["url"].rsplit("/", 1)[1]
     assert TestClient(client.app).get(f"/api/v1/lender/reports/{token}").status_code == 404
+
+
+def _demo_link(client: TestClient) -> tuple[str, str, dict[str, str]]:
+    reset_demo(7)
+    client.post("/api/v1/auth/demo")
+    h = {"X-CSRF-Token": client.cookies["kita_csrf"]}
+    link = client.post("/api/v1/share-links", json={"label": "x"}, headers=h).json()
+    return link["id"], link["url"].rsplit("/", 1)[1], h
+
+
+def test_report_token_is_random_hashed_and_expiring(client: TestClient, db_url: str) -> None:
+    link_id, token, _ = _demo_link(client)
+    assert len(token) >= 43  # secrets.token_urlsafe(32): 32 random bytes
+    with system_session() as db:
+        row = db.get(ShareLink, UUID(link_id))
+        assert row is not None
+        assert row.token_hash != token.encode() and len(row.token_hash) == 32
+        assert row.expires_at > datetime.now(UTC)
+
+
+def test_report_responses_send_no_referrer(client: TestClient, db_url: str) -> None:
+    _, token, _ = _demo_link(client)
+    public = TestClient(client.app)
+    for path in (f"/api/v1/lender/reports/{token}", f"/api/v1/lender/reports/{token}/pdf",
+                 "/api/v1/lender/reports/not-a-real-token-at-all"):
+        r = public.get(path)
+        assert r.headers["referrer-policy"] == "no-referrer", path
+        assert r.headers["cache-control"] == "no-store", path
+
+
+def test_guessing_report_tokens_is_throttled_per_ip(client: TestClient, db_url: str) -> None:
+    _, token, _ = _demo_link(client)
+    public = TestClient(client.app)
+    guesser = {"cf-connecting-ip": "203.0.113.9"}
+    codes = [public.get(f"/api/v1/lender/reports/guess-{i:020d}", headers=guesser).status_code
+             for i in range(10)]
+    assert codes == [404] * 10
+    # Now even a valid token is refused from that address, but not from another.
+    blocked = public.get(f"/api/v1/lender/reports/{token}", headers=guesser)
+    assert blocked.status_code == 429 and blocked.headers["referrer-policy"] == "no-referrer"
+    ok = public.get(f"/api/v1/lender/reports/{token}", headers={"cf-connecting-ip": "192.0.2.7"})
+    assert ok.status_code == 200
+
+
+def test_one_link_is_throttled_when_opened_too_often(
+    client: TestClient, db_url: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from kita.api import lender
+
+    monkeypatch.setattr(lender, "LENDER_VIEWS_PER_LINK", 2)
+    _, token, _ = _demo_link(client)
+    public = TestClient(client.app)
+    assert [public.get(f"/api/v1/lender/reports/{token}").status_code
+            for _ in range(3)] == [200, 200, 429]
