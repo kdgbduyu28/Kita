@@ -9,6 +9,11 @@ share with a lender.
 **Live demo: [kita-ph-aa0.pages.dev](https://kita-ph-aa0.pages.dev)** (click *Try the demo*; the API
 sleeps when idle, so the first load can take a minute).
 
+<p align="center">
+  <img src="docs/screenshot.png" alt="Kita on a desktop browser" width="72%">
+  <img src="docs/screenshot-mobile.png" alt="Kita on a phone" width="22%">
+</p>
+
 > Portfolio project, built to run at ₱0. All demo data is synthetic, fee rates are illustrative,
 > and nothing here is tax or credit advice.
 
