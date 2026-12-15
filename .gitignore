@@ -15,3 +15,6 @@ dist/
 .env.*
 !.env.example
 .DS_Store
+
+# Secrets and local settings
+.claude/settings.local.json
