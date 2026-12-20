@@ -20,7 +20,7 @@ from kita.config import get_settings
 from kita.crypto import CredentialsUnavailable, encrypt
 from kita.db import system_session
 from kita.models import Channel, Seller, SyncRun, User
-from kita.worker import drain, enqueue_due_syncs, enqueue_sync
+from kita.worker import drain, enqueue_due_syncs, enqueue_sync, enqueue_weekly_summaries
 
 router = APIRouter(tags=["connectors"])
 DEFAULT_CHANNELS = [("shopee", "Shopee"), ("lazada", "Lazada"), ("tiktok", "TikTok Shop")]
@@ -100,7 +100,7 @@ def tick(x_kita_internal: Annotated[str | None, Header()] = None) -> dict[str, i
     secret = get_settings().internal_secret
     if not secret or not x_kita_internal or not hmac.compare_digest(secret, x_kita_internal):
         raise HTTPException(404, "not found")
-    queued = enqueue_due_syncs()
+    queued = enqueue_due_syncs() + enqueue_weekly_summaries()
     return {"queued": queued, "ran": drain(max_jobs=10)}
 
 

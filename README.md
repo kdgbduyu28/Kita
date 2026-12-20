@@ -27,7 +27,7 @@ sleeps when idle, so the first load can take a minute).
 | **Ledger** | every money event, filterable, with an order drawer showing items, events and payouts |
 | **Channels** | Shopee, Lazada and TikTok report imports in any column layout; live PayMongo, Xendit and Shopify syncs with sync health; Xero journals and bank deposits |
 | **Payouts** | each payout's breakdown and the bank or GCash deposit it matched |
-| **Exceptions** | short payouts, missing or combined deposits, stuck COD remittances, returns with no refund, double-charged fees, unusual payouts, missing or mismatched 2307s, each explained in plain language |
+| **Exceptions** | short payouts, missing or combined deposits, stuck COD remittances, returns with no refund, double-charged fees, unusual payouts, missing or mismatched 2307s, each explained in plain language; a weekly summary in pesos with the 2307s to chase, also sent by webhook every Monday |
 | **Taxes** | RR 16-2023 withholding by platform and quarter vs the 2307s on file; upload a 2307 and Kita reads it |
 | **Products** | one product's sales across all channels, with listing matches the seller confirms |
 | **Copilot** | "Why was my Lazada payout lower than last week?" answered from the ledger, with citations |

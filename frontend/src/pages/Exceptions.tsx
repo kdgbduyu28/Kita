@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { ExceptionOut } from "../api/types";
+import { WeeklySummary } from "../components/WeeklySummary";
 import { KIND_LABELS, SEVERITY_STYLE } from "../lib/exceptions";
 import { formatPhp } from "../lib/money";
 
@@ -46,6 +47,7 @@ export function Exceptions() {
           {rerun.data.created} new, {rerun.data.auto_resolved} resolved since the last check.
         </p>
       )}
+      <WeeklySummary />
       <div className="flex gap-1" role="tablist">
         {(["open", "resolved", "ignored"] as Tab[]).map((t) => (
           <button

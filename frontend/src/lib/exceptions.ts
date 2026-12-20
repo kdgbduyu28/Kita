@@ -6,6 +6,8 @@ export const KIND_LABELS: Record<string, string> = {
   return_without_refund: "Return with no refund",
   duplicate_fee: "Fee charged twice",
   unusual_payout: "Unusual payout",
+  missing_2307: "BIR 2307 missing",
+  "2307_mismatch": "BIR 2307 doesn't match",
 };
 
 export const SEVERITY_STYLE: Record<string, string> = {

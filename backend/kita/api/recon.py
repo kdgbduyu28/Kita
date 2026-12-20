@@ -11,9 +11,11 @@ from kita.ai.router import AllRoutesFailed, routes_for
 from kita.auth.deps import CurrentUser, SellerDB
 from kita.domain.actions import ActionError, resolve_exception
 from kita.domain.reconciliation import run_reconciliation
+from kita.domain.weekly import KindTotal, Missing2307, weekly_summary
 from kita.integrations.webhook import send_exceptions
 from kita.models import BankTransaction, Channel, MoneyEvent, Order, Payout, PayoutDepositMatch
 from kita.models.recon import ExceptionRow
+from kita.timeutil import manila_today
 
 router = APIRouter(tags=["reconciliation"])
 
@@ -40,6 +42,29 @@ class ReconOut(BaseModel):
     still_open: int
     auto_resolved: int
     matched_deposits: int
+
+
+class TopOpenOut(BaseModel):
+    id: UUID
+    kind: str
+    title: str
+    amount: int
+    since: date
+
+
+class WeeklyOut(BaseModel):
+    week_start: date
+    week_end: date
+    new_count: int
+    new_amount: int
+    settled_count: int
+    settled_amount: int
+    open_count: int
+    open_amount: int
+    open_by_kind: list[KindTotal]
+    top_open: list[TopOpenOut]
+    missing_2307s: list[Missing2307]
+    text: str
 
 
 class ResolveIn(BaseModel):
@@ -108,6 +133,12 @@ def list_exceptions(
     severity_order = case({"high": 0, "medium": 1}, value=ExceptionRow.severity, else_=2)
     rows = db.scalars(q.order_by(severity_order, ExceptionRow.detected_on.desc())).all()
     return [_exc_out(r) for r in rows]
+
+
+@router.get("/exceptions/weekly")
+def weekly(db: SellerDB) -> WeeklyOut:
+    """The last seven days, today included, and what is still open."""
+    return WeeklyOut.model_validate(weekly_summary(db, manila_today()).as_dict())
 
 
 def _get_exc(db: SellerDB, exc_id: UUID) -> ExceptionRow:

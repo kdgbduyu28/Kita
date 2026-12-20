@@ -2,12 +2,14 @@
 
 `payout-discrepancy.json` is an n8n workflow you can import (Workflows → Import from file):
 
-1. **Webhook** receives Kita's `exceptions.created` event.
+1. **Webhook** receives Kita's `exceptions.created` event, and `summary.weekly` every Monday
+   (found, settled and still-open problems in pesos, and the BIR 2307s to ask for).
 2. **Verify signature** (Code node) recomputes `X-Kita-Signature` (HMAC-SHA256 of the body with
    your shared secret) and drops anything that doesn't match.
 3. **High severity only** keeps `severity = high` items (short payouts, missing deposits,
    duplicate fees).
-4. **Email** sends one message per problem with its title and Kita's explanation.
+4. **Email** sends one message per problem with its title and Kita's explanation, and one for
+   the weekly summary.
 
 In Kita, set:
 
