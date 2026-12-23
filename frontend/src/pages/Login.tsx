@@ -37,7 +37,7 @@ export function Login() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center px-4">
+    <main className="flex min-h-screen items-center justify-center px-4">
       <div className="w-full max-w-sm space-y-6">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight text-kita-700">Kita</h1>
@@ -83,6 +83,6 @@ export function Login() {
           </p>
         )}
       </div>
-    </div>
+    </main>
   );
 }

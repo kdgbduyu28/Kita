@@ -48,12 +48,11 @@ export function Exceptions() {
         </p>
       )}
       <WeeklySummary />
-      <div className="flex gap-1" role="tablist">
+      <div className="flex gap-1" role="group" aria-label="Show">
         {(["open", "resolved", "ignored"] as Tab[]).map((t) => (
           <button
             key={t}
-            role="tab"
-            aria-selected={tab === t}
+            aria-pressed={tab === t}
             className={`rounded-md px-3 py-1 text-sm capitalize ${tab === t ? "bg-kita-600 text-white" : "text-stone-600 hover:bg-stone-100"}`}
             onClick={() => setTab(t)}
           >

@@ -97,6 +97,7 @@ make db-up migrate seed   # Postgres 17 + pgvector on :5433, migrations, demo se
 make dev-api              # FastAPI on :8000
 make dev-web              # Vite on :5173 (proxies /api)
 make test                 # backend tests against Postgres, frontend tests
+cd frontend && npx playwright install chromium && npm run test:e2e   # the demo in a browser, with axe checks
 cd backend && uv run --group ingest python -m kita.rag.ingest   # build the RAG corpus
 ollama pull qwen3:8b      # optional: a local model for the AI features and evals
 ```
