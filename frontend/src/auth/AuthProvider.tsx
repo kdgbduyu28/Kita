@@ -6,6 +6,9 @@ import type { MeOut } from "../api/types";
 interface AuthValue {
   me: MeOut | null;
   loading: boolean;
+  /** The API couldn't be reached, so we don't know who is signed in. */
+  unreachable: boolean;
+  retry: () => void;
   signInDemo: () => Promise<void>;
   signIn: (email: string, password: string, turnstileToken?: string) => Promise<void>;
   signUp: (shopName: string, email: string, password: string, turnstileToken?: string) => Promise<void>;
@@ -25,7 +28,7 @@ async function fetchMe(): Promise<MeOut | null> {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 60_000 });
+  const { data, isLoading, isError, refetch } = useQuery({ queryKey: ["me"], queryFn: fetchMe, staleTime: 60_000 });
 
   const refresh = useCallback(async () => {
     qc.removeQueries({ predicate: (q) => q.queryKey[0] !== "me" });
@@ -35,6 +38,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const value: AuthValue = {
     me: data ?? null,
     loading: isLoading,
+    unreachable: isError && data === undefined,
+    retry: () => void refetch(),
     signInDemo: async () => {
       await api("/auth/demo", { method: "POST" });
       await refresh();

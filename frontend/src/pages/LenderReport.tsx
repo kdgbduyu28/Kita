@@ -10,7 +10,6 @@ export function LenderReportPage() {
   const { data, error, isLoading } = useQuery({
     queryKey: ["lender", token],
     queryFn: () => api<LenderReport>(`/lender/reports/${encodeURIComponent(token)}`),
-    retry: false,
   });
   if (isLoading) return <p className="p-8 muted">Loading report…</p>;
   if (error || !data)
