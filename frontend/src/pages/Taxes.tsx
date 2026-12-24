@@ -68,15 +68,15 @@ export function Taxes() {
         </div>
       </div>
 
-      <section className="card overflow-x-auto p-0">
+      <section className="card overflow-x-auto p-0" aria-label="Withholding by quarter" tabIndex={0}>
         <table className="w-full text-sm">
           <thead className="border-b border-stone-200 text-left text-xs uppercase muted">
             <tr>
-              <th className="px-4 py-2">Quarter</th>
-              <th className="px-4 py-2">Platform</th>
-              <th className="px-4 py-2 text-right">Withheld (your payouts)</th>
-              <th className="px-4 py-2 text-right">On the 2307</th>
-              <th className="px-4 py-2">Status</th>
+              <th scope="col" className="px-4 py-2">Quarter</th>
+              <th scope="col" className="px-4 py-2">Platform</th>
+              <th scope="col" className="px-4 py-2 text-right">Withheld (your payouts)</th>
+              <th scope="col" className="px-4 py-2 text-right">On the 2307</th>
+              <th scope="col" className="px-4 py-2">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-stone-100">

@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { useAuth } from "./auth/AuthProvider";
+import { ServerBanner, StartupScreen } from "./components/ServerStatus";
 import { AppShell } from "./layout/AppShell";
 import { Channels } from "./pages/Channels";
 import { Copilot } from "./pages/Copilot";
@@ -15,16 +16,19 @@ import { Share } from "./pages/Share";
 import { Taxes } from "./pages/Taxes";
 
 export default function App() {
-  const { me, loading } = useAuth();
+  const { me, loading, unreachable, retry } = useAuth();
   // The lender report is public: no sign-in, no app shell.
   if (window.location.pathname.startsWith("/r/")) {
     return (
-      <Routes>
-        <Route path="/r/:token" element={<LenderReportPage />} />
-      </Routes>
+      <>
+        <ServerBanner />
+        <Routes>
+          <Route path="/r/:token" element={<LenderReportPage />} />
+        </Routes>
+      </>
     );
   }
-  if (loading) return <div className="p-8 muted">Loading…</div>;
+  if (loading || unreachable) return <StartupScreen failed={unreachable} onRetry={retry} />;
   if (!me) {
     return (
       <Routes>

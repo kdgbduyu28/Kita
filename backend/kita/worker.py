@@ -6,15 +6,17 @@ or set KITA_WORKER=inprocess to run the loop in a thread of the API process.
 
 import logging
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
 from sqlalchemy import select, text
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 
+from kita.config import get_settings
 from kita.db import seller_session, system_session
-from kita.models import Channel, Job
+from kita.models import Channel, Job, Seller, User
+from kita.timeutil import manila_today
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
@@ -39,6 +41,45 @@ def enqueue_due_syncs(now: datetime | None = None) -> int:
             (Channel.last_synced_at.is_(None)) | (Channel.last_synced_at < now - SYNC_EVERY),
         )).all()
     return sum(enqueue_sync(s, c) for s, c in due)
+
+
+def enqueue_weekly_summaries(today: date | None = None) -> int:
+    """Queue last week's summary (Monday to Sunday) once per seller, from Monday on.
+
+    Nothing without a webhook to send it to. The demo is left out: its data resets nightly.
+    """
+    if not get_settings().webhook_url:
+        return 0
+    today = today or manila_today()
+    week_end = (today - timedelta(days=today.isoweekday())).isoformat()
+    with system_session() as db:
+        # Two ticks at once must not both find the week unsent.
+        db.execute(text("SELECT pg_advisory_xact_lock(hashtext('kita.weekly_summary'))"))
+        # A seller who joined after that week ended has no week to report.
+        sellers = db.scalars(select(Seller.id).where(
+            Seller.created_at < text("CAST(:end AS date) + 1").bindparams(end=week_end),
+            Seller.id.in_(select(User.seller_id).where(User.is_demo.is_(False))),
+            ~select(Job.id).where(
+                Job.seller_id == Seller.id, Job.kind == "weekly_summary",
+                Job.payload["week_end"].astext == week_end).exists(),
+        )).all()
+        db.add_all(Job(seller_id=s, kind="weekly_summary", payload={"week_end": week_end})
+                   for s in sellers)
+        return len(sellers)
+
+
+def send_weekly_summary(seller_id: UUID, week_end: date) -> None:
+    from kita.domain.weekly import weekly_summary
+    from kita.integrations.webhook import send_weekly
+
+    with system_session() as db:
+        shop = db.scalar(select(Seller.name).where(Seller.id == seller_id))
+    if shop is None:
+        return
+    with seller_session(seller_id) as db:
+        summary = weekly_summary(db, week_end)
+    if not summary.quiet and not send_weekly(shop, summary.as_dict()):
+        raise RuntimeError("the webhook did not accept the weekly summary")
 
 
 def claim() -> dict[str, Any] | None:
@@ -73,6 +114,9 @@ def run_job(job: dict[str, Any]) -> None:
     from kita.connectors.sync import build_connector, sync_channel
     from kita.crypto import decrypt
 
+    if job["kind"] == "weekly_summary":
+        send_weekly_summary(job["seller_id"], date.fromisoformat(job["payload"]["week_end"]))
+        return
     if job["kind"] != "sync_channel":
         raise ValueError(f"unknown job kind {job['kind']}")
     with seller_session(job["seller_id"]) as db:

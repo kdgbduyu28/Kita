@@ -22,6 +22,10 @@ it("lists open exceptions and resolves one", async () => {
       return { ...EXC, status: "resolved" };
     },
     "/api/v1/exceptions": [EXC],
+    // The summary card has its own test; here it is simply unavailable.
+    "/api/v1/exceptions/weekly": () => {
+      throw new Error("offline");
+    },
   });
   renderApp(<Exceptions />);
   expect(await screen.findByText(EXC.title)).toBeInTheDocument();

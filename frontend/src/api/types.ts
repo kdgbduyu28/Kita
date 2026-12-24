@@ -97,6 +97,20 @@ export interface ExceptionOut {
   detected_on: string;
   resolution_note: string | null;
 }
+export interface WeeklyOut {
+  week_start: string;
+  week_end: string;
+  new_count: number;
+  new_amount: number;
+  settled_count: number;
+  settled_amount: number;
+  open_count: number;
+  open_amount: number;
+  open_by_kind: { kind: string; label: string; count: number; amount: number }[];
+  top_open: { id: string; kind: string; title: string; amount: number; since: string }[];
+  missing_2307s: { channel: string; period: string; withheld: number; days_since_quarter_end: number }[];
+  text: string;
+}
 export interface DepositOut { id: string; posted_on: string; amount: number; method: string; description: string }
 export interface PayoutRowOut {
   id: string;

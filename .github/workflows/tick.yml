@@ -15,10 +15,46 @@ jobs:
     # Skipped until the app is deployed (repo variable KITA_DEPLOYED=true).
     if: vars.KITA_DEPLOYED == 'true'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
-      - name: Call /internal/tick
+      - name: Wake the API, then call /internal/tick
         env:
           API_ORIGIN: ${{ secrets.API_ORIGIN }}
           KITA_INTERNAL_SECRET: ${{ secrets.KITA_INTERNAL_SECRET }}
         run: |
-          curl -fsS -X POST "$API_ORIGIN/api/v1/internal/tick" -H "X-Kita-Internal: $KITA_INTERNAL_SECRET"
+          # While the free service sleeps, Render's edge either holds a request until the app is up
+          # (about 30 s) or refuses it at once with 429 or 502. So wake it with a cheap GET first.
+          request() {  # request <curl args>: sets $status, leaves the reply in body.txt and headers.txt
+            : > headers.txt; : > body.txt
+            status=$(curl -sS --max-time 90 -D headers.txt -o body.txt -w '%{http_code}' "$@") || true
+            echo "HTTP $status $(grep -i '^x-render-routing:' headers.txt | tr -d '\r' || true)"
+          }
+          temporary() { case "$status" in 000|429|502|503|504) return 0 ;; *) return 1 ;; esac; }
+          pause() {  # pause <seconds>: waits that long, or as long as Retry-After asks if longer
+            local wait=$1 asked
+            asked=$(tr -d '\r' < headers.txt | awk 'tolower($1) == "retry-after:" { print $2 }' | tail -n 1)
+            if [[ "$asked" =~ ^[0-9]+$ ]] && [ "$asked" -gt "$wait" ]; then wait=$asked; fi
+            if [ "$wait" -gt 600 ]; then
+              echo "::error::Render asked for a $wait s pause; leaving it to the next scheduled run"; exit 1
+            fi
+            echo "waiting $wait s"; sleep "$wait"
+          }
+
+          awake=
+          for delay in 15 30 60 120 240 240 0; do
+            request "$API_ORIGIN/api/v1/health"
+            if [ "$status" = 200 ]; then awake=yes; break; fi
+            if ! temporary || [ "$delay" = 0 ]; then break; fi
+            pause "$delay"
+          done
+          if [ -z "$awake" ]; then echo "::error::The API didn't wake up (last status $status)"; exit 1; fi
+
+          # Repeating a tick is safe: syncs are unique per channel while pending and upsert what they
+          # fetch, jobs are claimed with SKIP LOCKED, and each week's summary is queued once.
+          for delay in 15 60 0; do
+            request -X POST "$API_ORIGIN/api/v1/internal/tick" -H "X-Kita-Internal: $KITA_INTERNAL_SECRET"
+            if [ "$status" = 200 ]; then cat body.txt; exit 0; fi
+            if ! temporary || [ "$delay" = 0 ]; then break; fi
+            pause "$delay"
+          done
+          echo "::error::The tick failed (last status $status)"; exit 1

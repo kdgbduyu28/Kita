@@ -1,5 +1,6 @@
 import { NavLink, Outlet } from "react-router-dom";
 import { useAuth } from "../auth/AuthProvider";
+import { ServerBanner } from "../components/ServerStatus";
 
 const TABS: { label: string; to?: string }[] = [
   { label: "Overview", to: "/" },
@@ -18,6 +19,9 @@ export function AppShell() {
   const { me, signOut } = useAuth();
   return (
     <div className="min-h-screen">
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-10 focus:rounded-md focus:bg-white focus:px-3 focus:py-2 focus:text-sm">
+        Skip to content
+      </a>
       <header className="border-b border-stone-200 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between px-4 py-3">
           <div className="flex items-center gap-2">
@@ -62,7 +66,8 @@ export function AppShell() {
           )}
         </nav>
       </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
+      <ServerBanner />
+      <main id="main" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-6 focus:outline-none">
         <Outlet />
       </main>
       <footer className="mx-auto max-w-6xl px-4 pb-8 text-xs muted">

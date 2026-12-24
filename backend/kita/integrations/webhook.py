@@ -1,4 +1,4 @@
-"""Push new exceptions to an automation tool (e.g. n8n) through a signed webhook."""
+"""Push new exceptions and weekly summaries to an automation tool (e.g. n8n), signed."""
 
 import hashlib
 import hmac
@@ -19,10 +19,19 @@ def sign(body: bytes, secret: str) -> str:
 
 def send_exceptions(events: list[dict[str, Any]]) -> bool:
     """POST {"event": "exceptions.created", "items": [...]}. Never raises."""
+    return bool(events) and _post({"event": "exceptions.created", "items": events})
+
+
+def send_weekly(shop: str, summary: dict[str, Any]) -> bool:
+    """POST {"event": "summary.weekly", "shop": ..., "summary": {...}}. Never raises."""
+    return _post({"event": "summary.weekly", "shop": shop, "summary": summary})
+
+
+def _post(payload: dict[str, Any]) -> bool:
     s = get_settings()
-    if not s.webhook_url or not events:
+    if not s.webhook_url:
         return False
-    body = json.dumps({"event": "exceptions.created", "items": events}, default=str).encode()
+    body = json.dumps(payload, default=str).encode()
     try:
         r = httpx.post(
             s.webhook_url, content=body, timeout=3,

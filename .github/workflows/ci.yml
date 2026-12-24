@@ -1,4 +1,5 @@
-# Lint, type-check and test the API against a real Postgres; test, type-check and build the web app.
+# Lint, type-check and test the API against a real Postgres; test, type-check and build the web app;
+# then run the demo in a browser, with accessibility checks.
 name: CI
 
 on:
@@ -62,3 +63,52 @@ jobs:
         run: npm test
       - name: Typecheck and build
         run: npm run build
+
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: kita
+          POSTGRES_PASSWORD: kita
+          POSTGRES_DB: kita
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U kita"
+          --health-interval 2s
+          --health-retries 20
+    env:
+      KITA_DATABASE_URL: postgresql+psycopg://kita:kita@localhost:5432/kita
+      KITA_COOKIE_SECURE: "false"
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Migrate and seed the demo
+        working-directory: backend
+        run: |
+          uv sync --python 3.12
+          uv run alembic upgrade head
+          # No embedding model here, unlike the nightly reset: nothing to download.
+          uv run python -c "from kita.demo.reset import reset_demo; print(reset_demo())"
+      - run: npm ci
+      - run: npx playwright install --with-deps --only-shell chromium
+      - name: Browser and accessibility tests
+        run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: frontend/test-results
+          if-no-files-found: ignore

@@ -10,6 +10,8 @@ __pycache__/
 node_modules/
 dist/
 .wrangler/
+test-results/
+playwright-report/
 # Env
 .env
 .env.*

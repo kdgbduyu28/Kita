@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { ExceptionOut } from "../api/types";
+import { WeeklySummary } from "../components/WeeklySummary";
 import { KIND_LABELS, SEVERITY_STYLE } from "../lib/exceptions";
 import { formatPhp } from "../lib/money";
 
@@ -46,12 +47,12 @@ export function Exceptions() {
           {rerun.data.created} new, {rerun.data.auto_resolved} resolved since the last check.
         </p>
       )}
-      <div className="flex gap-1" role="tablist">
+      <WeeklySummary />
+      <div className="flex gap-1" role="group" aria-label="Show">
         {(["open", "resolved", "ignored"] as Tab[]).map((t) => (
           <button
             key={t}
-            role="tab"
-            aria-selected={tab === t}
+            aria-pressed={tab === t}
             className={`rounded-md px-3 py-1 text-sm capitalize ${tab === t ? "bg-kita-600 text-white" : "text-stone-600 hover:bg-stone-100"}`}
             onClick={() => setTab(t)}
           >

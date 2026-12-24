@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, api, query } from "./client";
+import { ApiError, ServerWakingError, api, query } from "./client";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -26,6 +26,15 @@ describe("api", () => {
   it("throws ApiError with the detail", async () => {
     mockFetch(401, { detail: "not signed in" });
     await expect(api("/auth/me")).rejects.toEqual(new ApiError(401, "not signed in"));
+  });
+
+  it("tells a waking server from Kita's own 429 and 503", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("Bad Gateway", { status: 429, headers: { "Retry-After": "30" } })));
+    await expect(api("/overview")).rejects.toMatchObject({ status: 429, retryAfterSeconds: 30 });
+    mockFetch(503, { detail: "demo not seeded" });
+    const own = await api("/auth/demo", { method: "POST" }).catch((e: unknown) => e);
+    expect(own).toBeInstanceOf(ApiError);
+    expect(own).not.toBeInstanceOf(ServerWakingError);
   });
 
   it("builds query strings with repeated keys", () => {
