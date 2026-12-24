@@ -32,7 +32,7 @@ test("sign-in page is accessible", async ({ page }) => {
 
 test("the demo opens on an overview with sales", async ({ page }) => {
   await openDemo(page);
-  await expect(page.getByText("Lakbay Bags")).toBeVisible();
+  await expect(page.getByText("Lakbay Bags", { exact: true })).toBeVisible();
   await expect(page.getByRole("img", { name: "Waterfall from gross sales to net" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Still owed to you" })).toBeVisible();
   await expectAccessible(page);
