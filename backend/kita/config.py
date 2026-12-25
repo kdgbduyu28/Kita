@@ -29,6 +29,10 @@ class Settings(BaseSettings):
     xero_scopes: str = (
         "openid profile email offline_access accounting.transactions accounting.settings.read"
     )
+    # The seller's own TikTok Shop custom app. All three (and fernet_key) or it stays hidden.
+    tiktok_app_key: str = ""
+    tiktok_app_secret: str = ""
+    tiktok_service_id: str = ""
 
 
 @lru_cache

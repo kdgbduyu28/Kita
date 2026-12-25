@@ -12,6 +12,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from kita.connectors.base import Batch, Connector, ConnectorError, RetryableError, with_retries
+from kita.connectors.settlements import link_payouts, record_settlements
 from kita.models import Channel, Listing, MoneyEvent, Order, OrderLine, Payout, SyncRun
 from kita.timeutil import manila_date
 
@@ -74,6 +75,11 @@ def upsert_batch(db: Session, channel: Channel, batch: Batch) -> tuple[int, int]
             .returning(MoneyEvent.id))
         created, dupes = (created + 1, dupes) if r.scalar() else (created, dupes + 1)
     db.flush()
+    if batch.settlements:
+        new, seen = record_settlements(db, channel, batch.settlements)
+        created, dupes = created + new, dupes + seen
+    if channel.kind == "tiktok" and batch.payouts:
+        link_payouts(db, channel, {p.external_id for p in batch.payouts})
     return created, dupes
 
 

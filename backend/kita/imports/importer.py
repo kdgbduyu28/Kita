@@ -9,6 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from kita.connectors.settlements import synced_rows
 from kita.imports.fingerprint import fingerprint
 from kita.imports.read import Table
 from kita.imports.schema import FIELD_EVENT_TYPE, REQUIRED, Mapping, TargetField
@@ -103,6 +104,15 @@ def apply_import(
                 {"row": n, "order": cells[0] if cells else "", "reason": str(exc)})
     result.rows_ok = len(parsed)
 
+    if channel.kind == "tiktok" and channel.sync_cursor:
+        # This shop has been connected: rows its live sync already recorded are not added again.
+        seen = synced_rows(db, channel, [
+            (p.order_external_id, p.settled_on, p.net, bool(p.amounts.get(F.gross)))
+            for p in parsed])
+        result.already_present = sum(
+            1 for i in seen for amount in parsed[i].amounts.values() if amount)
+        parsed = [p for i, p in enumerate(parsed) if i not in seen]
+
     # Orders we haven't seen get a minimal record, so every event belongs to an order.
     ext_ids = {p.order_external_id for p in parsed}
     existing = dict(
@@ -149,7 +159,7 @@ def apply_import(
         )
         inserted += len(db.execute(stmt).all())
     result.imported_events = inserted
-    result.already_present = len(rows) - inserted
+    result.already_present += len(rows) - inserted
     save_mapping(db, seller_id, channel.kind, table.headers, mapping)
     return result
 

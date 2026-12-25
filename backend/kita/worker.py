@@ -16,12 +16,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from kita.config import get_settings
 from kita.db import seller_session, system_session
 from kita.models import Channel, Job, Seller, User
+from kita.models.enums import RECONNECT
 from kita.timeutil import manila_today
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
 SYNC_EVERY = timedelta(hours=6)
-LIVE_KINDS = ("paymongo", "xendit", "shopify")
+LIVE_KINDS = ("paymongo", "xendit", "shopify", "tiktok")
 
 
 def enqueue_sync(seller_id: UUID, channel_id: UUID) -> bool:
@@ -38,6 +39,7 @@ def enqueue_due_syncs(now: datetime | None = None) -> int:
     with system_session() as db:
         due = db.execute(select(Channel.seller_id, Channel.id).where(
             Channel.kind.in_(LIVE_KINDS), Channel.credentials.is_not(None),
+            Channel.status != RECONNECT,
             (Channel.last_synced_at.is_(None)) | (Channel.last_synced_at < now - SYNC_EVERY),
         )).all()
     return sum(enqueue_sync(s, c) for s, c in due)
@@ -112,6 +114,7 @@ def finish(job_id: int, ok: bool, error: str | None, attempts: int) -> None:
 
 def run_job(job: dict[str, Any]) -> None:
     from kita.connectors.sync import build_connector, sync_channel
+    from kita.connectors.tiktok_sync import sync_tiktok
     from kita.crypto import decrypt
 
     if job["kind"] == "weekly_summary":
@@ -119,8 +122,14 @@ def run_job(job: dict[str, Any]) -> None:
         return
     if job["kind"] != "sync_channel":
         raise ValueError(f"unknown job kind {job['kind']}")
+    channel_id = UUID(job["payload"]["channel_id"])
     with seller_session(job["seller_id"]) as db:
-        channel = db.get(Channel, UUID(job["payload"]["channel_id"]))
+        kind = db.scalar(select(Channel.kind).where(Channel.id == channel_id))
+    if kind == "tiktok":
+        sync_tiktok(job["seller_id"], channel_id)
+        return
+    with seller_session(job["seller_id"]) as db:
+        channel = db.get(Channel, channel_id)
         if channel is None or not channel.credentials:
             return
         run = sync_channel(db, channel, build_connector(channel.kind, decrypt(channel.credentials)))

@@ -47,6 +47,7 @@ class EventOut(BaseModel):
     order_id: UUID | None
     order_external_id: str | None
     payout_id: UUID | None
+    detail: str | None = None  # the platform's own name, for lines Kita has no category for
 
 
 class EventPage(BaseModel):

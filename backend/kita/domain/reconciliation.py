@@ -220,7 +220,9 @@ def find_duplicate_fees(db: Session) -> list[ExceptionDraft]:
     rows = db.execute(
         select(MoneyEvent.order_id, MoneyEvent.type, MoneyEvent.channel_id,
                func.count(), func.array_agg(MoneyEvent.id), func.min(MoneyEvent.amount_centavos))
-        .where(MoneyEvent.type.in_(FEE_TYPES), MoneyEvent.order_id.is_not(None))
+        # Charges only: a fee given back with a refund isn't a second charge.
+        .where(MoneyEvent.type.in_(FEE_TYPES), MoneyEvent.order_id.is_not(None),
+               MoneyEvent.amount_centavos < 0)
         .group_by(MoneyEvent.order_id, MoneyEvent.type, MoneyEvent.channel_id)
         .having(func.count() > 1)
     ).all()
