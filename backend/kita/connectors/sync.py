@@ -3,15 +3,22 @@
 import hashlib
 import time
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
-from kita.connectors.base import Batch, Connector, ConnectorError, RetryableError, with_retries
+from kita.connectors.base import (
+    Batch,
+    Connector,
+    ConnectorError,
+    NOrder,
+    RetryableError,
+    with_retries,
+)
 from kita.connectors.settlements import link_payouts, record_settlements
 from kita.models import Channel, Listing, MoneyEvent, Order, OrderLine, Payout, SyncRun
 from kita.timeutil import manila_date
@@ -24,6 +31,10 @@ def _ids(db: Session, model: Any, channel_id: UUID, external_ids: set[str]) -> d
         return {}
     return dict(db.execute(select(model.external_id, model.id).where(
         model.channel_id == channel_id, model.external_id.in_(external_ids))).all())
+
+
+def _completed_on(o: NOrder) -> date | None:
+    return manila_date(o.placed_at) if o.status == "completed" else None
 
 
 def upsert_batch(db: Session, channel: Channel, batch: Batch) -> tuple[int, int]:
@@ -43,11 +54,16 @@ def upsert_batch(db: Session, channel: Channel, batch: Batch) -> tuple[int, int]
             seller_id=sid, channel_id=cid, external_id=o.external_id, placed_at=o.placed_at,
             placed_on=manila_date(o.placed_at), status=o.status, payment_method=o.payment_method,
             gross_centavos=o.gross_centavos, platform_voucher_centavos=0,
-            completed_on=manila_date(o.placed_at) if o.status == "completed" else None,
+            completed_on=_completed_on(o),
         ).on_conflict_do_nothing(index_elements=["channel_id", "external_id"]).returning(Order.id))
         order_id = r.scalar()
         if order_id is None:
             dupes += 1
+            if channel.kind == "shopify":  # read again because it was paid, cancelled or refunded
+                db.execute(update(Order).where(
+                    Order.channel_id == cid, Order.external_id == o.external_id,
+                ).values(status=o.status, gross_centavos=o.gross_centavos,
+                         completed_on=_completed_on(o)))
             continue
         created += 1
         for sku, title, qty, unit in o.lines:

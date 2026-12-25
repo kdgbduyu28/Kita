@@ -84,11 +84,28 @@ def send_weekly_summary(seller_id: UUID, week_end: date) -> None:
         raise RuntimeError("the webhook did not accept the weekly summary")
 
 
+def requeue_abandoned() -> int:
+    """Syncs left running when the server stopped. Until they end, that channel can't sync."""
+    with system_session() as db:
+        r = db.execute(text(
+            """
+            UPDATE kita.jobs SET
+              status = CASE WHEN attempts < :max THEN 'queued' ELSE 'failed' END,
+              finished_at = CASE WHEN attempts < :max THEN NULL ELSE now() END,
+              last_error = 'the server stopped during this sync'
+            WHERE status = 'running' AND kind = 'sync_channel'
+              AND run_after < now() - interval '1 hour'
+            RETURNING id
+            """
+        ), {"max": MAX_ATTEMPTS})
+        return len(r.all())
+
+
 def claim() -> dict[str, Any] | None:
     with system_session() as db:
         row = db.execute(text(
             """
-            UPDATE kita.jobs SET status = 'running', attempts = attempts + 1
+            UPDATE kita.jobs SET status = 'running', attempts = attempts + 1, run_after = now()
             WHERE id = (
               SELECT id FROM kita.jobs WHERE status = 'queued' AND run_after <= now()
               ORDER BY run_after, id FOR UPDATE SKIP LOCKED LIMIT 1)
@@ -139,6 +156,7 @@ def run_job(job: dict[str, Any]) -> None:
 
 def drain(max_jobs: int = 20) -> int:
     done = 0
+    requeue_abandoned()
     for _ in range(max_jobs):
         job = claim()
         if job is None:

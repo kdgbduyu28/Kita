@@ -5,18 +5,19 @@ Basic auth with the secret key, cursor `after_id`, returns `has_more`. Amounts a
 """
 
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import httpx
 
-from kita.connectors.base import Batch, NEvent, NOrder, Page, request
+from kita.connectors.base import Batch, NEvent, NOrder, Page, request, require_php
+from kita.timeutil import manila_date
 
 BASE = "https://api.xendit.co"
 
 
 def centavos(value: Any) -> int:
-    return int((Decimal(str(value)) * 100).to_integral_value())
+    return int((Decimal(str(value)) * 100).to_integral_value(ROUND_HALF_UP))
 
 
 class XenditConnector:
@@ -37,15 +38,18 @@ class XenditConnector:
     def normalize(self, items: list[dict[str, Any]]) -> Batch:
         batch = Batch()
         for t in items:
+            require_php(t.get("currency"))
             when = datetime.fromisoformat(t["created"].replace("Z", "+00:00"))
             ref = t.get("reference_id") or t["id"]
             amount = centavos(t["amount"])
             method = "card" if (t.get("channel_category") or "").upper() == "CARDS" else "ewallet"
             batch.orders.append(NOrder(ref, when, "completed", method, amount))
-            batch.events.append(NEvent(f"{ref}:sale", ref, None, "sale", amount, when.date()))
+            # Keyed by transaction: two payments can carry the same order reference.
+            day = manila_date(when)
+            batch.events.append(NEvent(f"{t['id']}:sale", ref, None, "sale", amount, day))
             fee = t.get("fee") or {}
             total_fee = sum(centavos(fee.get(k) or 0) for k in ("xendit_fee", "value_added_tax"))
             if total_fee:
-                batch.events.append(NEvent(f"{ref}:transaction_fee", ref, None, "transaction_fee",
-                                           -total_fee, when.date()))
+                batch.events.append(NEvent(f"{t['id']}:transaction_fee", ref, None,
+                                           "transaction_fee", -total_fee, day))
         return batch

@@ -95,6 +95,12 @@ class Connector(Protocol):
     def normalize(self, items: list[dict[str, Any]]) -> Batch: ...
 
 
+def require_php(currency: str | None) -> None:
+    """Kita's ledger is in pesos; another currency's amounts must not be added to it."""
+    if currency and currency.upper() != "PHP":
+        raise ConnectorError(f"this account has amounts in {currency}; Kita only records pesos")
+
+
 def request(
     client: httpx.Client, method: str, url: str, *, retries: list[int] | None = None, **kw: Any
 ) -> httpx.Response:

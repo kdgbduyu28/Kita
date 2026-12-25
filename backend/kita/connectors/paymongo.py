@@ -9,7 +9,8 @@ from typing import Any
 
 import httpx
 
-from kita.connectors.base import Batch, NEvent, NOrder, NPayout, Page, request
+from kita.connectors.base import Batch, NEvent, NOrder, NPayout, Page, request, require_php
+from kita.timeutil import manila_date
 
 BASE = "https://api.paymongo.com/v1"
 
@@ -44,6 +45,7 @@ class PayMongoConnector:
         batch = Batch()
         for item in items:
             a = item.get("attributes", {})
+            require_php(a.get("currency"))
             if item["_stage"] == "payments":
                 if a.get("status") != "paid":
                     continue
@@ -51,16 +53,19 @@ class PayMongoConnector:
                 ref = a.get("external_reference_number") or item["id"]
                 source = (a.get("source") or {}).get("type", "card")
                 method = "card" if source == "card" else "ewallet"
-                batch.orders.append(NOrder(ref, paid, "completed", method, int(a["amount"])))
-                batch.events.append(NEvent(f"{ref}:sale", ref, None, "sale", int(a["amount"]),
-                                           paid.date()))
-                fee = int(a.get("fee") or 0)
+                amount, day = int(a["amount"]), manila_date(paid)
+                batch.orders.append(NOrder(ref, paid, "completed", method, amount))
+                # Keyed by payment: two payments can carry the same order reference.
+                batch.events.append(NEvent(f"{item['id']}:sale", ref, None, "sale", amount, day))
+                net = a.get("net_amount")
+                fee = (amount - int(net) if net is not None
+                       else int(a.get("fee") or 0) + int(a.get("foreign_fee") or 0))
                 if fee:
-                    batch.events.append(NEvent(f"{ref}:transaction_fee", ref, None,
-                                               "transaction_fee", -fee, paid.date()))
+                    batch.events.append(NEvent(f"{item['id']}:transaction_fee", ref, None,
+                                               "transaction_fee", -fee, day))
             else:
                 when = datetime.fromtimestamp(a.get("paid_at") or a["created_at"], tz=UTC)
                 amount = int(a.get("net_amount") or a["amount"])
                 ref = a.get("reference_number") or item["id"]
-                batch.payouts.append(NPayout(item["id"], when.date(), amount, "bank", ref))
+                batch.payouts.append(NPayout(item["id"], manila_date(when), amount, "bank", ref))
         return batch

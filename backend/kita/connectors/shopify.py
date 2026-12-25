@@ -4,15 +4,19 @@ Docs: https://shopify.dev/docs/api/admin-graphql — `orders(first, after, query
 `pageInfo { hasNextPage endCursor }`; filter `updated_at:>=` for incremental syncs.
 """
 
+import re
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 import httpx
 
-from kita.connectors.base import Batch, ConnectorError, NOrder, Page, request
+from kita.connectors.base import Batch, ConnectorError, NOrder, Page, request, require_php
 
 API_VERSION = "2025-10"
+# The token goes to this host, so nothing but a Shopify store may pass.
+SHOP = re.compile(r"[a-z0-9][a-z0-9-]*\.myshopify\.com")
+UNPAID = {"PENDING", "AUTHORIZED", "PARTIALLY_PAID"}
 QUERY = """
 query Orders($after: String, $q: String) {
   orders(first: 50, after: $after, query: $q, sortKey: UPDATED_AT) {
@@ -30,14 +34,14 @@ query Orders($after: String, $q: String) {
 
 
 def centavos(value: str) -> int:
-    return int((Decimal(value) * 100).to_integral_value())
+    return int((Decimal(value) * 100).to_integral_value(ROUND_HALF_UP))
 
 
 class ShopifyConnector:
     kind = "shopify"
 
     def __init__(self, shop: str, token: str, client: httpx.Client | None = None):
-        if not shop.endswith(".myshopify.com"):
+        if not SHOP.fullmatch(shop):
             raise ConnectorError("the shop must look like your-store.myshopify.com")
         self.url = f"https://{shop}/admin/api/{API_VERSION}/graphql.json"
         self.client = client or httpx.Client(headers={"X-Shopify-Access-Token": token}, timeout=30)
@@ -64,20 +68,25 @@ class ShopifyConnector:
     def normalize(self, items: list[dict[str, Any]]) -> Batch:
         batch = Batch()
         for o in items:
-            if o.get("cancelledAt"):
+            total = o["totalPriceSet"]["shopMoney"]
+            require_php(total.get("currencyCode"))
+            paid = o.get("displayFinancialStatus")
+            if o.get("cancelledAt") or paid in ("VOIDED", "EXPIRED"):
                 status = "cancelled"
-            elif o.get("displayFinancialStatus") in ("REFUNDED",):
+            elif paid == "REFUNDED":
                 status = "returned"
+            elif paid in UNPAID:
+                status = "in_transit"
             else:
                 status = "completed"
             lines = [
                 (li.get("sku") or "", li["title"], int(li["quantity"]),
                  centavos(li["originalUnitPriceSet"]["shopMoney"]["amount"]))
-                for li in o["lineItems"]["nodes"]
+                for li in o["lineItems"]["nodes"] if int(li["quantity"]) > 0
             ]
             batch.orders.append(NOrder(
                 o["name"].lstrip("#"),
                 datetime.fromisoformat(o["createdAt"].replace("Z", "+00:00")),
-                status, "card", centavos(o["totalPriceSet"]["shopMoney"]["amount"]), lines,
+                status, "card", centavos(total["amount"]), lines,
             ))
         return batch
