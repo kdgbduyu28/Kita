@@ -5,6 +5,7 @@ import type { ChannelOut, FieldInfo, ImportOut, Mapping, SampleFile } from "../a
 import { useAuth } from "../auth/AuthProvider";
 import { LiveConnections } from "../components/LiveConnections";
 import { MappingReview } from "../components/MappingReview";
+import { TikTokCard } from "../components/TikTokCard";
 import { XeroCard } from "../components/XeroCard";
 
 const MARKETPLACES = new Set(["shopee", "lazada", "tiktok"]);
@@ -85,6 +86,7 @@ export function Channels() {
         ))}
       </div>
 
+      {!me?.is_demo && <TikTokCard />}
       {!me?.is_demo && <LiveConnections />}
       {!me?.is_demo && <XeroCard channels={channels.data ?? []} />}
 
