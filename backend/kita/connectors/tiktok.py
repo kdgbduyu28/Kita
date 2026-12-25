@@ -196,7 +196,7 @@ def call(client: httpx.Client, app_key: str, app_secret: str, access_token: str,
 
 def centavos(value: Any) -> int:
     """A decimal string as whole centavos. Fractions of a centavo are an error, not rounded."""
-    if value is None or isinstance(value, bool) or isinstance(value, float):
+    if value is None or isinstance(value, bool | float):
         raise ConnectorError("TikTok Shop sent an amount Kita can't read")
     text = str(value).strip()
     if not text:
