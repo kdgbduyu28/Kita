@@ -74,7 +74,9 @@ def withholding_summary(db: Session, as_of: date, year: int | None = None) -> li
 
     certs = {
         (c.channel_id, c.period): c
-        for c in db.scalars(select(TaxCertificate).where(TaxCertificate.status == "confirmed"))
+        # Oldest first, so a corrected certificate replaces the one it corrects.
+        for c in db.scalars(select(TaxCertificate).where(TaxCertificate.status == "confirmed")
+                            .order_by(TaxCertificate.created_at, TaxCertificate.id))
         if c.channel_id and c.period
     }
     names = dict(channels)

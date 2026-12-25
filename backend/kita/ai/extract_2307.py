@@ -11,6 +11,7 @@ from datetime import datetime
 from pydantic import BaseModel, Field
 
 from kita.ai.router import Route, run_task
+from kita.ai.untrusted import fence
 from kita.domain.withholding import quarter_of
 from kita.money import parse_php
 
@@ -125,7 +126,7 @@ def normalize(raw: Raw2307) -> CertificateFields:
 def extract_certificate(content: bytes, routes: list[Route]) -> tuple[CertificateFields, str]:
     text = pdf_text(content)
     if len(text.strip()) > 40:
-        prompt = f"<document>\n{text}\n</document>\n\nExtract the 2307 fields."
+        prompt = fence("document", text) + "\n\nExtract the 2307 fields."
         raw, label = run_task("extract_2307", routes, system=SYSTEM, prompt=prompt,
                               schema=Raw2307, prompt_version=PROMPT_VERSION)
     else:

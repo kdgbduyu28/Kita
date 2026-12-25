@@ -55,10 +55,36 @@ class NPayout:
 
 
 @dataclass
+class NPart:
+    """One ledger event of a settled transaction. `key` is unique within the transaction."""
+
+    key: str
+    type: str
+    amount_centavos: int
+    fields: dict[str, int] = field(default_factory=dict)  # the platform's own line names
+    detail: str | None = None  # shown next to the type, for lines without a category
+
+
+@dataclass
+class NSettlement:
+    """One settled marketplace transaction, which a report import may already have recorded."""
+
+    transaction_id: str
+    ref: str  # what the platform's report shows as the order or adjustment number
+    order_external_id: str | None
+    settled_on: date
+    net_centavos: int
+    statement_id: str
+    payout_external_id: str | None
+    parts: list[NPart] = field(default_factory=list)
+
+
+@dataclass
 class Batch:
     orders: list[NOrder] = field(default_factory=list)
     events: list[NEvent] = field(default_factory=list)
     payouts: list[NPayout] = field(default_factory=list)
+    settlements: list[NSettlement] = field(default_factory=list)
 
 
 class Connector(Protocol):
@@ -67,6 +93,12 @@ class Connector(Protocol):
     def fetch(self, cursor: dict[str, Any]) -> Page: ...
 
     def normalize(self, items: list[dict[str, Any]]) -> Batch: ...
+
+
+def require_php(currency: str | None) -> None:
+    """Kita's ledger is in pesos; another currency's amounts must not be added to it."""
+    if currency and currency.upper() != "PHP":
+        raise ConnectorError(f"this account has amounts in {currency}; Kita only records pesos")
 
 
 def request(

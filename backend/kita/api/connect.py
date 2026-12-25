@@ -17,7 +17,8 @@ from kita.auth.routes import _set_cookies
 from kita.auth.sessions import SESSION_TTL, create_session
 from kita.auth.turnstile import verify_turnstile
 from kita.config import get_settings
-from kita.crypto import CredentialsUnavailable, encrypt
+from kita.connectors.shopify import SHOP
+from kita.crypto import CredentialsUnavailable, decrypt, encrypt
 from kita.db import system_session
 from kita.models import Channel, Seller, SyncRun, User
 from kita.worker import drain, enqueue_due_syncs, enqueue_sync, enqueue_weekly_summaries
@@ -55,17 +56,42 @@ def connect(db: SellerDB, user: CurrentUser, body: ConnectIn) -> ChannelHealth:
     else:
         if not body.shop or not body.token:
             raise HTTPException(422, "enter the store domain and the Admin API access token")
-        creds = {"shop": body.shop.strip().lower(), "token": body.token}
+        shop = re.sub(r"^https?://|/.*$", "", body.shop.strip().lower())
+        if not SHOP.fullmatch(shop):
+            raise HTTPException(422, "the store must look like your-store.myshopify.com")
+        creds = {"shop": shop, "token": body.token}
     try:
         secret = encrypt(creds)
     except CredentialsUnavailable as exc:
         raise HTTPException(503, str(exc)) from exc
-    channel = Channel(seller_id=user.seller_id, kind=body.kind, display_name=body.display_name,
-                      credentials=secret)
-    db.add(channel)
+    channel = _connected_before(db, body, creds)
+    if channel is None:
+        channel = Channel(seller_id=user.seller_id, kind=body.kind, display_name=body.display_name)
+        db.add(channel)
+    channel.credentials, channel.last_error = secret, None
     db.flush()
     enqueue_sync(user.seller_id, channel.id)
     return _health(db, channel)
+
+
+def _connected_before(db: SellerDB, body: ConnectIn, creds: dict[str, str]) -> Channel | None:
+    """The channel a new key belongs to. A second channel would read every payment again and
+    count the same sales twice."""
+    channels = db.scalars(select(Channel).where(Channel.kind == body.kind)
+                          .order_by(Channel.created_at).with_for_update(key_share=True)).all()
+    named = None
+    for c in channels:
+        try:
+            old = decrypt(c.credentials) if c.credentials else {}
+        except CredentialsUnavailable:
+            old = {}
+        if old and old.get("shop") == creds.get("shop") and (
+                "shop" in creds or old.get("secret_key") == creds["secret_key"]):
+            return c
+        # Another Shopify store is another channel, even under the same name.
+        if named is None and c.display_name == body.display_name and not old.get("shop"):
+            named = c
+    return named
 
 
 def _health(db: SellerDB, c: Channel) -> ChannelHealth:

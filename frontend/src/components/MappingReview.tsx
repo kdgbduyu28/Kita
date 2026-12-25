@@ -96,6 +96,11 @@ export function MappingReview({
           </tbody>
         </table>
       </div>
+      {low.has("settled_on") && (
+        <p className="text-sm text-amber-800">
+          Check the date format against your file: %d is the day, %m the month and %Y the year, so 11/05/2026 can be 11 May (%d/%m/%Y) or November 5 (%m/%d/%Y).
+        </p>
+      )}
       <label className="flex items-center gap-2 text-sm">
         Date format
         <input className="field w-40" value={mapping.date_format} onChange={(e) => setMapping({ ...mapping, date_format: e.target.value })} />

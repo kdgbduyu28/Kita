@@ -4,6 +4,7 @@ import httpx
 import respx
 
 from kita.api.schemas import OverviewOut
+from kita.api.xero import _centavos, usable
 from kita.connectors.xero import XeroClient, check_state, month_journal, parse_xero_date, sign_state
 
 
@@ -45,3 +46,9 @@ def test_expired_token_refreshes_before_posting() -> None:
     assert c.refreshed and c.creds["refresh_token"] == "r2"
     assert route.calls[0].request.headers["authorization"] == "Bearer new"
     assert route.calls[0].request.headers["xero-tenant-id"] == "t-1"
+
+
+def test_bank_amounts_are_exact_and_only_real_pesos_count() -> None:
+    assert [_centavos(v) for v in (1204.35, "0.29", 1.005)] == [120_435, 29, 101]
+    assert usable({"Status": "AUTHORISED", "CurrencyCode": "PHP"}) and usable({})
+    assert not usable({"Status": "DELETED"}) and not usable({"CurrencyCode": "USD"})

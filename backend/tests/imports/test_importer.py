@@ -2,13 +2,15 @@ from collections.abc import Callable
 from datetime import date
 from uuid import UUID
 
+import pytest
 from sqlalchemy import func, select
+from sqlalchemy.orm import Session
 
 from kita.db import seller_session
-from kita.imports.importer import RowError, apply_import, parse_row
+from kita.imports.importer import ImportResult, RowError, apply_import, parse_row
 from kita.imports.read import Table
 from kita.imports.schema import ColumnMapping, Mapping, TargetField
-from kita.models import Channel, MoneyEvent, Order
+from kita.models import Channel, ColumnMappingRow, MoneyEvent, Order
 
 F = TargetField
 HEADERS = ["Order", "Date", "Price", "Commission", "Withholding", "Net"]
@@ -62,3 +64,120 @@ def test_apply_import_is_idempotent_and_rejects_bad_rows(make_seller: Callable[[
         assert db.scalar(select(func.count()).select_from(MoneyEvent)) == 3
         assert db.scalar(select(func.count()).select_from(Order)) == 1
         assert first.rejected[0]["row"] == 3
+
+
+def _shop(db: Session, sid: UUID) -> Channel:
+    ch = Channel(seller_id=sid, kind="shopee", display_name="Shopee")
+    db.add(ch)
+    db.flush()
+    return ch
+
+
+def _run(db: Session, ch: Channel, *rows: list[str]) -> ImportResult:
+    return apply_import(db, ch.seller_id, ch, Table(HEADERS, list(rows), 0), _mapping())
+
+
+def _total(db: Session) -> int:
+    return int(db.scalar(select(func.coalesce(func.sum(MoneyEvent.amount_centavos), 0))) or 0)
+
+
+SALE = ["A1", "2026-11-02", "1000.00", "-80.00", "0", "920.00"]
+
+
+def test_every_row_of_an_order_counts(make_seller: Callable[[str], UUID]) -> None:
+    # Two items settled together, then one taken back the week after: three rows, one order.
+    rows = [SALE, ["A1", "2026-11-02", "500.00", "-40.00", "0", "460.00"],
+            ["A1", "2026-11-09", "-500.00", "40.00", "0", "-460.00"]]
+    sid = make_seller("A")
+    with seller_session(sid) as db:
+        ch = _shop(db, sid)
+        first = _run(db, ch, *rows)
+        assert (first.rows_ok, first.rejected, first.imported_events) == (3, [], 4)
+        assert _total(db) == 92_000
+        order = db.scalars(select(Order)).one()
+        assert order.gross_centavos == 100_000 and order.placed_on == date(2026, 11, 2)
+        again = _run(db, ch, *rows)
+        assert (again.imported_events, again.already_present, _total(db)) == (0, 4, 92_000)
+
+
+def test_overlapping_reports_add_only_what_is_new(make_seller: Callable[[str], UUID]) -> None:
+    sid = make_seller("A")
+    later = ["A1", "2026-11-20", "250.00", "-20.00", "0", "230.00"]
+    with seller_session(sid) as db:
+        ch = _shop(db, sid)
+        _run(db, ch, SALE)
+        second = _run(db, ch, SALE, later)
+        assert (second.imported_events, second.already_present, second.rejected) == (2, 2, [])
+        db.expire_all()
+        assert _total(db) == 115_000 and db.scalars(select(Order)).one().gross_centavos == 125_000
+
+
+def test_rows_that_conflict_with_the_ledger_are_shown(make_seller: Callable[[str], UUID]) -> None:
+    sid = make_seller("A")
+    with seller_session(sid) as db:
+        ch = _shop(db, sid)
+        _run(db, ch, SALE)
+        changed = _run(db, ch, ["A1", "2026-11-02", "900.00", "-80.00", "0", "820.00"])
+        assert changed.rows_ok == 0 and "different sale: ₱1,000.00" in changed.rejected[0]["reason"]
+        redated = _run(db, ch, ["A1", "2026-11-05", *SALE[2:]])
+        assert redated.rows_ok == 0 and "2026-11-02" in redated.rejected[0]["reason"]
+        assert _total(db) == 92_000
+
+
+def test_an_exact_copy_of_a_row_counts_once(make_seller: Callable[[str], UUID]) -> None:
+    sid = make_seller("A")
+    with seller_session(sid) as db:
+        r = _run(db, _shop(db, sid), SALE, SALE)
+        assert (r.rows_ok, _total(db)) == (1, 92_000)
+        assert r.rejected == [{"row": 3, "order": "A1", "reason": "an exact copy of row 2, so it was counted once"}]
+
+
+def test_events_no_report_brought_in_are_matched_whatever_their_date(make_seller: Callable[[str], UUID]) -> None:
+    # The demo ledger dates events by order; its reports date them by payout.
+    from tests.factories import build_shop
+
+    shop = build_shop(make_seller("A"), "a@example.com")
+    with seller_session(shop.seller_id) as db:
+        ch = db.get(Channel, shop.channel_id)
+        assert ch is not None
+        before = _total(db)
+        # SH-3 is a ₱500 sale with no commission yet.
+        r = _run(db, ch, ["SH-3", "2026-12-05", "500.00", "-40.00", "0", "460.00"])
+        assert (r.imported_events, r.already_present, _total(db)) == (1, 1, before - 4_000)
+        again = _run(db, ch, ["SH-3", "2026-12-05", "500.00", "-40.00", "0", "460.00"])
+        assert (again.imported_events, again.rejected) == (0, [])
+
+
+def test_a_mapping_that_reads_nothing_is_not_remembered(make_seller: Callable[[str], UUID]) -> None:
+    sid = make_seller("A")
+    with seller_session(sid) as db:
+        ch = _shop(db, sid)
+        _run(db, ch, ["A1", "2026-11-02", "1000.00", "-80.00", "0", "1.00"])
+        assert db.scalar(select(func.count()).select_from(ColumnMappingRow)) == 0
+        _run(db, ch, SALE)
+        assert db.scalar(select(func.count()).select_from(ColumnMappingRow)) == 1
+
+
+@pytest.mark.parametrize("order", ["5.78123E+17", "5.78000000000000E+17", "x" * 121])
+def test_damaged_order_numbers_are_rejected(order: str) -> None:
+    with pytest.raises(RowError, match="order number"):
+        parse_row([order, *SALE[1:]], HEADERS, _mapping())
+
+
+@pytest.mark.parametrize("order", ["'576000123456789012", '="576000123456789012"', "576000123456789012"])
+def test_protected_order_numbers_are_unwrapped(order: str) -> None:
+    assert parse_row([order, *SALE[1:]], HEADERS, _mapping()).order_external_id == "576000123456789012"
+
+
+def test_dates_from_excel_cells_and_with_offsets() -> None:
+    m = _mapping().model_copy(update={"date_format": "%d %b %Y"})
+    for text, day in [("02 Nov 2026", 2), ("2026-11-02", 2), ("2026-11-02 23:30:00", 2),
+                      ("2026-11-01T18:00:00+00:00", 2)]:  # 2 AM on the 2nd in Manila
+        assert parse_row(["A1", text, *SALE[2:]], HEADERS, m).settled_on == date(2026, 11, day), text
+    with pytest.raises(RowError, match="year"):
+        parse_row(["A1", "02 Nov 0226", *SALE[2:]], HEADERS, m)
+
+
+def test_a_dash_means_zero() -> None:
+    p = parse_row(["A1", "2026-11-02", "1000", "-", "–", "1000"], HEADERS, _mapping())
+    assert p.amounts[F.commission] == 0 and p.net == 100_000

@@ -16,12 +16,13 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from kita.config import get_settings
 from kita.db import seller_session, system_session
 from kita.models import Channel, Job, Seller, User
+from kita.models.enums import RECONNECT
 from kita.timeutil import manila_today
 
 log = logging.getLogger(__name__)
 MAX_ATTEMPTS = 5
 SYNC_EVERY = timedelta(hours=6)
-LIVE_KINDS = ("paymongo", "xendit", "shopify")
+LIVE_KINDS = ("paymongo", "xendit", "shopify", "tiktok")
 
 
 def enqueue_sync(seller_id: UUID, channel_id: UUID) -> bool:
@@ -38,6 +39,7 @@ def enqueue_due_syncs(now: datetime | None = None) -> int:
     with system_session() as db:
         due = db.execute(select(Channel.seller_id, Channel.id).where(
             Channel.kind.in_(LIVE_KINDS), Channel.credentials.is_not(None),
+            Channel.status != RECONNECT,
             (Channel.last_synced_at.is_(None)) | (Channel.last_synced_at < now - SYNC_EVERY),
         )).all()
     return sum(enqueue_sync(s, c) for s, c in due)
@@ -82,11 +84,28 @@ def send_weekly_summary(seller_id: UUID, week_end: date) -> None:
         raise RuntimeError("the webhook did not accept the weekly summary")
 
 
+def requeue_abandoned() -> int:
+    """Syncs left running when the server stopped. Until they end, that channel can't sync."""
+    with system_session() as db:
+        r = db.execute(text(
+            """
+            UPDATE kita.jobs SET
+              status = CASE WHEN attempts < :max THEN 'queued' ELSE 'failed' END,
+              finished_at = CASE WHEN attempts < :max THEN NULL ELSE now() END,
+              last_error = 'the server stopped during this sync'
+            WHERE status = 'running' AND kind = 'sync_channel'
+              AND run_after < now() - interval '1 hour'
+            RETURNING id
+            """
+        ), {"max": MAX_ATTEMPTS})
+        return len(r.all())
+
+
 def claim() -> dict[str, Any] | None:
     with system_session() as db:
         row = db.execute(text(
             """
-            UPDATE kita.jobs SET status = 'running', attempts = attempts + 1
+            UPDATE kita.jobs SET status = 'running', attempts = attempts + 1, run_after = now()
             WHERE id = (
               SELECT id FROM kita.jobs WHERE status = 'queued' AND run_after <= now()
               ORDER BY run_after, id FOR UPDATE SKIP LOCKED LIMIT 1)
@@ -112,6 +131,7 @@ def finish(job_id: int, ok: bool, error: str | None, attempts: int) -> None:
 
 def run_job(job: dict[str, Any]) -> None:
     from kita.connectors.sync import build_connector, sync_channel
+    from kita.connectors.tiktok_sync import sync_tiktok
     from kita.crypto import decrypt
 
     if job["kind"] == "weekly_summary":
@@ -119,8 +139,14 @@ def run_job(job: dict[str, Any]) -> None:
         return
     if job["kind"] != "sync_channel":
         raise ValueError(f"unknown job kind {job['kind']}")
+    channel_id = UUID(job["payload"]["channel_id"])
     with seller_session(job["seller_id"]) as db:
-        channel = db.get(Channel, UUID(job["payload"]["channel_id"]))
+        kind = db.scalar(select(Channel.kind).where(Channel.id == channel_id))
+    if kind == "tiktok":
+        sync_tiktok(job["seller_id"], channel_id)
+        return
+    with seller_session(job["seller_id"]) as db:
+        channel = db.get(Channel, channel_id)
         if channel is None or not channel.credentials:
             return
         run = sync_channel(db, channel, build_connector(channel.kind, decrypt(channel.credentials)))
@@ -130,6 +156,7 @@ def run_job(job: dict[str, Any]) -> None:
 
 def drain(max_jobs: int = 20) -> int:
     done = 0
+    requeue_abandoned()
     for _ in range(max_jobs):
         job = claim()
         if job is None:

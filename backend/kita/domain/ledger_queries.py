@@ -43,6 +43,7 @@ def _event_out(e: MoneyEvent, kind: str, order_ext: str | None) -> EventOut:
         order_id=e.order_id,
         order_external_id=order_ext,
         payout_id=e.payout_id,
+        detail=(e.meta or {}).get("detail"),
     )
 
 

@@ -7,8 +7,9 @@ from pydantic import BaseModel, Field
 
 from kita.ai.llm import InvalidOutput
 from kita.ai.router import Route, run_task
+from kita.ai.untrusted import fence
 from kita.imports.read import Table
-from kita.imports.rules_mapper import infer_date_format
+from kita.imports.rules_mapper import doubt, guess_date_format
 from kita.imports.schema import FIELD_HELP, ColumnMapping, Mapping, TargetField
 
 PROMPT_VERSION = "mapper-v1"
@@ -43,9 +44,9 @@ def build_prompt(table: Table, channel_kind: str) -> str:
     return (
         f"Platform: {channel_kind}\n\nSchema fields:\n{fields}\n\n"
         f"Headers (JSON list):\n{json.dumps(table.headers, ensure_ascii=False)}\n\n"
-        "<sample_rows>\n"
-        + "\n".join(json.dumps(r, ensure_ascii=False) for r in masked_samples(table))
-        + "\n</sample_rows>\n\n"
+        + fence("sample_rows", "\n".join(
+            json.dumps(r, ensure_ascii=False) for r in masked_samples(table)))
+        + "\n\n"
         "Return one entry per schema field, a confidence from 0 to 1 for each, and the date "
         "format of the settlement date column."
     )
@@ -79,7 +80,9 @@ def llm_mapping(table: Table, channel_kind: str, routes: list[Route]) -> Mapping
     fmt = out.date_format
     if date_src and date_src.source:
         idx = table.headers.index(date_src.source)
-        checked = infer_date_format([r[idx] for r in table.rows[:20]])
+        checked, unsure = guess_date_format([r[idx] for r in table.rows])
         fmt = checked or fmt
+        if unsure:
+            columns = [doubt(c) if c.field == TargetField.settled_on else c for c in columns]
     return Mapping(columns=columns, date_format=fmt, header_row=table.header_row,
                    method="llm", route=label)

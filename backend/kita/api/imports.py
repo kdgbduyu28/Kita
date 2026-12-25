@@ -79,7 +79,7 @@ def list_imports(db: SellerDB) -> list[ImportOut]:
 
 
 @router.post("")
-async def upload(
+def upload(
     db: SellerDB,
     user: CurrentUser,
     channel_id: Annotated[UUID, Form()],
@@ -95,12 +95,12 @@ async def upload(
         raise HTTPException(404, "channel not found")
     if channel.kind not in MARKETPLACES:
         raise HTTPException(422, "report imports are for Shopee, Lazada and TikTok Shop channels")
-    content = await file.read(MAX_BYTES + 1)
+    content = file.file.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "files must be 5 MB or smaller")
     sha = hashlib.sha256(content).hexdigest()
     existing = db.scalar(select(Import).where(Import.sha256 == sha))
-    if existing:
+    if existing and (existing.status == "imported" or existing.channel_id == channel.id):
         return _out(existing, duplicate=True)
 
     filename = (file.filename or "report.csv")[:300]
@@ -110,13 +110,20 @@ async def upload(
         raise HTTPException(422, str(exc)) from exc
     routes = routes_for("column_mapping", source=source, claude_key=x_claude_key)
     mapping = detect_mapping(db, table, channel.kind, routes)
-    imp = Import(
-        seller_id=channel.seller_id, channel_id=channel.id, filename=filename, sha256=sha,
-        content=content, source=source,
-        status="needs_review" if mapping.low_confidence() else "ready",
-        mapping=mapping.model_dump(mode="json"), rows_total=len(table.rows),
-    )
-    db.add(imp)
+    status = "needs_review" if mapping.low_confidence() else "ready"
+    if existing:
+        # First uploaded to the wrong channel and never imported: move it here.
+        imp = existing
+        imp.channel_id, imp.status, imp.error = channel.id, status, None
+        imp.rows_rejected, imp.rejected = 0, []
+        imp.mapping, imp.rows_total = mapping.model_dump(mode="json"), len(table.rows)
+    else:
+        imp = Import(
+            seller_id=channel.seller_id, channel_id=channel.id, filename=filename, sha256=sha,
+            content=content, source=source, status=status,
+            mapping=mapping.model_dump(mode="json"), rows_total=len(table.rows),
+        )
+        db.add(imp)
     db.flush()
     db.refresh(imp)
     return _out(imp)
@@ -124,13 +131,16 @@ async def upload(
 
 @router.post("/{import_id}/confirm")
 def confirm(db: SellerDB, import_id: UUID, mapping: Mapping) -> ImportOut:
-    imp = db.get(Import, import_id)
+    imp = db.get(Import, import_id, with_for_update=True)  # a double click waits its turn
     if imp is None:
         raise HTTPException(404, "import not found")
     channel = db.get(Channel, imp.channel_id)
     if channel is None:
         raise HTTPException(404, "channel not found")
-    table = read_table(imp.content, imp.filename)
+    try:
+        table = read_table(imp.content, imp.filename)
+    except UnreadableFile as exc:
+        raise HTTPException(422, str(exc)) from exc
     unknown = [c.source for c in mapping.columns if c.source and c.source not in table.headers]
     if unknown:
         raise HTTPException(422, f"these columns aren't in the file: {unknown}")
@@ -143,7 +153,13 @@ def confirm(db: SellerDB, import_id: UUID, mapping: Mapping) -> ImportOut:
             "confirmed": mapping.model_dump(mode="json")}))
     result = apply_import(db, imp.seller_id, channel, table, mapping)
     imp.mapping = mapping.model_dump(mode="json")
-    imp.status = "imported"
+    if result.rows_ok:
+        imp.status, imp.error = "imported", None
+    elif imp.status != "imported":
+        # Nothing could be read, so the mapping is probably wrong. Let the seller fix it.
+        imp.status = "needs_review"
+        imp.error = ("None of the rows could be imported. Check the columns and the date format, "
+                     "then try again." if table.rows else "This file has no rows to import.")
     imp.rows_imported = result.rows_ok
     imp.rows_rejected = len(result.rejected)
     imp.rejected = result.rejected

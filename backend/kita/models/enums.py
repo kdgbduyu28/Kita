@@ -1,5 +1,8 @@
 from enum import StrEnum
 
+# Channel.status when only the seller can revive a live connection; scheduled syncs skip it.
+RECONNECT = "reconnect"
+
 
 class ChannelKind(StrEnum):
     shopee = "shopee"

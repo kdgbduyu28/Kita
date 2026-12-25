@@ -102,7 +102,8 @@ def ask(
         CopilotMessage.user_id == user.id, CopilotMessage.created_at >= since))
     everyone = db.scalar(select(func.count()).select_from(CopilotMessage).where(
         CopilotMessage.created_at >= since))
-    cached = cached_answers().get(question)
+    # Written for the demo shop, so nobody else may be given those numbers.
+    cached = cached_answers().get(question) if user.is_demo else None
     over = (mine or 0) >= USER_DAILY_LIMIT or (everyone or 0) >= SELLER_DAILY_LIMIT
     if cached is None and over:
         raise HTTPException(429, "the copilot has answered its limit for today; try again tomorrow")

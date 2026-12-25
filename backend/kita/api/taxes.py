@@ -3,12 +3,13 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, File, Form, Header, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from kita.ai.extract_2307 import extract_certificate
 from kita.ai.router import AllRoutesFailed, routes_for
 from kita.auth.deps import CurrentUser, SellerDB
+from kita.auth.limits import use_ai
 from kita.domain.reconciliation import ledger_as_of
 from kita.domain.withholding import withholding_summary
 from kita.models import Channel, EvalCandidate, TaxCertificate
@@ -16,6 +17,7 @@ from kita.timeutil import manila_today
 
 router = APIRouter(prefix="/taxes", tags=["taxes"])
 MAX_BYTES = 5 * 1024 * 1024
+MAX_CENTAVOS = 10**13  # ₱100 billion: anything above is a typing mistake
 
 
 class TaxRowOut(BaseModel):
@@ -48,13 +50,13 @@ class CertificateOut(BaseModel):
 
 class ConfirmIn(BaseModel):
     channel_id: UUID
-    period: str
-    payor_name: str | None = None
-    payor_tin: str | None = None
-    payee_tin: str | None = None
-    atc: str | None = None
-    income_payment: int | None = None
-    tax_withheld: int
+    period: str = Field(pattern=r"^20\d{2}-Q[1-4]$")
+    payor_name: str | None = Field(default=None, max_length=200)
+    payor_tin: str | None = Field(default=None, max_length=20)
+    payee_tin: str | None = Field(default=None, max_length=20)
+    atc: str | None = Field(default=None, max_length=10)
+    income_payment: int | None = Field(default=None, ge=0, le=MAX_CENTAVOS)
+    tax_withheld: int = Field(ge=0, le=MAX_CENTAVOS)
 
 
 def _out(c: TaxCertificate) -> CertificateOut:
@@ -82,7 +84,7 @@ def certificates(db: SellerDB) -> list[CertificateOut]:
 
 
 @router.post("/certificates")
-async def upload_certificate(
+def upload_certificate(
     db: SellerDB,
     user: CurrentUser,
     file: Annotated[UploadFile, File()],
@@ -92,7 +94,9 @@ async def upload_certificate(
 ) -> CertificateOut:
     if user.is_demo and source != "sample":
         raise HTTPException(403, "real uploads are switched off in the demo; try a sample file")
-    content = await file.read(MAX_BYTES + 1)
+    if channel_id is not None and db.get(Channel, channel_id) is None:
+        raise HTTPException(422, "unknown channel")
+    content = file.file.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "files must be 5 MB or smaller")
     if not content.startswith(b"%PDF"):
@@ -104,14 +108,18 @@ async def upload_certificate(
     routes = routes_for("extract_2307", source=source, claude_key=x_claude_key)
     if not routes:
         raise HTTPException(503, "no AI model is available to read the certificate right now")
+    use_ai(user.id)
     try:
         fields, label = extract_certificate(content, routes)
     except AllRoutesFailed as exc:
         raise HTTPException(503, "the AI models couldn't read this certificate") from exc
     cert = TaxCertificate(
         seller_id=user.seller_id, channel_id=channel_id, period=fields.period,
-        payor_name=fields.payor_name, payor_tin=fields.payor_tin, payee_tin=fields.payee_tin,
-        atc=fields.atc, income_payment_centavos=fields.income_payment_centavos,
+        # Cut to the columns' sizes: a model can return a whole paragraph.
+        payor_name=(fields.payor_name or "")[:200] or None,
+        payor_tin=(fields.payor_tin or "")[:20] or None,
+        payee_tin=(fields.payee_tin or "")[:20] or None,
+        atc=(fields.atc or "")[:10] or None, income_payment_centavos=fields.income_payment_centavos,
         tax_withheld_centavos=fields.tax_withheld_centavos,
         filename=(file.filename or "2307.pdf")[:300], sha256=sha, content=content,
         extraction=fields.model_dump(), method="llm", route=label, status="needs_review",

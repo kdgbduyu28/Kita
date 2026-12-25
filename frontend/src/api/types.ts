@@ -32,6 +32,8 @@ export interface EventOut {
   order_id: string | null;
   order_external_id: string | null;
   payout_id: string | null;
+  /** The platform's own name for a line Kita has no category for. */
+  detail?: string | null;
 }
 export interface EventPage { items: EventOut[]; next_cursor: string | null }
 
@@ -243,6 +245,15 @@ export interface ProductOut {
   listings: number;
   units_by_channel: Record<string, number>;
   sales_by_channel: Record<string, number>;
+}
+
+export interface TikTokStatus {
+  available: boolean;
+  connected: boolean;
+  needs_reconnect: boolean;
+  channel_id: string | null;
+  last_synced_at: string | null;
+  last_error: string | null;
 }
 
 export interface ChannelHealth {

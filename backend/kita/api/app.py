@@ -44,6 +44,7 @@ def create_app() -> FastAPI:
         products,
         recon,
         taxes,
+        tiktok,
         xero,
     )
     from kita.auth import routes as auth_routes
@@ -60,6 +61,7 @@ def create_app() -> FastAPI:
     app.include_router(products.router, prefix="/api/v1")
     app.include_router(connect.router, prefix="/api/v1")
     app.include_router(xero.router, prefix="/api/v1")
+    app.include_router(tiktok.router, prefix="/api/v1")
     return app
 
 

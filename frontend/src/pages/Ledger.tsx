@@ -96,7 +96,10 @@ export function Ledger() {
               <tr key={e.id}>
                 <td className="whitespace-nowrap px-4 py-2 tabular-nums">{e.occurred_on}</td>
                 <td className="px-4 py-2">{CHANNEL_LABELS[e.channel_kind] ?? e.channel_kind}</td>
-                <td className="px-4 py-2">{EVENT_LABELS[e.type] ?? e.type}</td>
+                <td className="px-4 py-2">
+                  {EVENT_LABELS[e.type] ?? e.type}
+                  {e.detail && <span className="block text-xs muted">{e.detail}</span>}
+                </td>
                 <td className="px-4 py-2">
                   {e.order_id ? (
                     <button className="text-kita-700 hover:underline" onClick={() => setOpenOrder(e.order_id)}>

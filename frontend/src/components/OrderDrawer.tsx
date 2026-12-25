@@ -62,6 +62,7 @@ export function OrderDrawer({ orderId, onClose }: { orderId: string; onClose: ()
                   <li key={e.id} className="flex justify-between gap-3 py-1.5">
                     <span>
                       {EVENT_LABELS[e.type] ?? e.type} <span className="muted">· {e.occurred_on}</span>
+                      {e.detail && <span className="block text-xs muted">{e.detail}</span>}
                     </span>
                     <span className={`tabular-nums ${e.amount < 0 ? "text-red-700" : ""}`}>{formatPhp(e.amount)}</span>
                   </li>

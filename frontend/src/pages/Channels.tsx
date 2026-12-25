@@ -5,6 +5,7 @@ import type { ChannelOut, FieldInfo, ImportOut, Mapping, SampleFile } from "../a
 import { useAuth } from "../auth/AuthProvider";
 import { LiveConnections } from "../components/LiveConnections";
 import { MappingReview } from "../components/MappingReview";
+import { TikTokCard } from "../components/TikTokCard";
 import { XeroCard } from "../components/XeroCard";
 
 const MARKETPLACES = new Set(["shopee", "lazada", "tiktok"]);
@@ -40,6 +41,7 @@ export function Channels() {
   const confirm = useMutation({
     mutationFn: (m: Mapping) => api<ImportOut>(`/imports/${current!.id}/confirm`, { method: "POST", body: JSON.stringify(m) }),
     onSuccess: (imp) => {
+      setError(null);
       setCurrent(imp);
       void qc.invalidateQueries({ queryKey: ["events"] });
       void qc.invalidateQueries({ queryKey: ["overview"] });
@@ -85,6 +87,7 @@ export function Channels() {
         ))}
       </div>
 
+      {!me?.is_demo && <TikTokCard />}
       {!me?.is_demo && <LiveConnections />}
       {!me?.is_demo && <XeroCard channels={channels.data ?? []} />}
 
@@ -119,25 +122,36 @@ export function Channels() {
               <p>
                 Imported {current.rows_imported} rows
                 {current.already_present ? `; ${current.already_present} amounts were already in your ledger` : ""}.
-                {current.rows_rejected > 0 && ` ${current.rows_rejected} rows need fixing:`}
+                {current.rows_rejected > 0 && ` ${current.rows_rejected} rows were left out:`}
               </p>
-              {current.rejected.length > 0 && (
-                <ul className="list-disc pl-5 text-red-700">
-                  {current.rejected.map((r) => (
-                    <li key={r.row}>
-                      Row {r.row} ({r.order}): {r.reason}
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <RejectedRows imp={current} />
             </div>
           ) : (
-            current.mapping && (
-              <MappingReview key={current.id} imp={current} fields={fields.data ?? []} busy={confirm.isPending} onConfirm={(m) => confirm.mutate(m)} />
-            )
+            <>
+              {current.error && <p role="alert" className="text-sm text-red-700">{current.error}</p>}
+              <RejectedRows imp={current} />
+              {current.mapping && (
+                <MappingReview key={current.id} imp={current} fields={fields.data ?? []} busy={confirm.isPending} onConfirm={(m) => confirm.mutate(m)} />
+              )}
+            </>
           )}
         </section>
       )}
     </div>
+  );
+}
+
+function RejectedRows({ imp }: { imp: ImportOut }) {
+  if (imp.rejected.length === 0) return null;
+  const more = imp.rows_rejected - imp.rejected.length;
+  return (
+    <ul className="list-disc pl-5 text-sm text-red-700">
+      {imp.rejected.map((r) => (
+        <li key={r.row}>
+          Row {r.row} ({r.order}): {r.reason}
+        </li>
+      ))}
+      {more > 0 && <li>And {more} more</li>}
+    </ul>
   );
 }

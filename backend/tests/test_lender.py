@@ -4,13 +4,13 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import update
+from sqlalchemy import delete, update
 
 from kita.db import seller_session, system_session
 from kita.demo.reset import reset_demo
 from kita.domain.capacity import borrowing_capacity
 from kita.domain.forecast import backtest, baseline_forecast
-from kita.models import ShareLink
+from kita.models import Forecast, ShareLink
 from tests.factories import build_shop
 
 
@@ -123,3 +123,48 @@ def test_one_link_is_throttled_when_opened_too_often(
     public = TestClient(client.app)
     assert [public.get(f"/api/v1/lender/reports/{token}").status_code
             for _ in range(3)] == [200, 200, 429]
+
+
+def test_a_longer_link_shows_that_many_months(client: TestClient, db_url: str) -> None:
+    reset_demo(7)
+    client.post("/api/v1/auth/demo")
+    h = {"X-CSRF-Token": client.cookies["kita_csrf"]}
+    link = client.post("/api/v1/share-links", json={"label": "x", "months": 9}, headers=h).json()
+    report = client.get(f"/api/v1/lender/reports/{link['url'].rsplit('/', 1)[1]}").json()
+    assert len(report["verified_months"]) == 9 and report["verified_months"][-1][0] == "2026-10"
+    assert len(report["capacity"]["months"]) == 6  # capacity itself always uses six
+
+
+def test_forecast_is_the_same_before_and_after_the_nightly_job(client: TestClient, db_url: str) -> None:
+    from kita.domain.forecast import compute, store
+
+    sid, _ = reset_demo(7)
+    with seller_session(sid) as db:
+        db.execute(delete(Forecast))
+    client.post("/api/v1/auth/demo")
+    live = client.get("/api/v1/forecast").json()
+    with seller_session(sid) as db:
+        store(db, sid, compute(db))
+    stored = client.get("/api/v1/forecast").json()
+    assert (live["precomputed"], stored["precomputed"]) == (False, True)
+    assert live["total"] == stored["total"]
+
+
+def test_old_problems_dont_count_against_recent_payouts(make_seller: Callable[[str], UUID]) -> None:
+    from kita.models import Channel, ExceptionRow, Payout
+
+    sid = make_seller("A")
+    with seller_session(sid) as db:
+        ch = Channel(seller_id=sid, kind="shopee", display_name="Shopee")
+        db.add(ch)
+        db.flush()
+        for n, day in enumerate([date(2025, 1, 5), date(2025, 1, 12), date(2026, 10, 5)]):
+            p = Payout(seller_id=sid, channel_id=ch.id, external_id=f"P{n}", paid_on=day, amount_centavos=100,
+                       destination="bank", reference=f"R{n}")
+            db.add(p)
+            db.flush()
+            if day.year == 2025:
+                db.add(ExceptionRow(seller_id=sid, kind="payout_mismatch", key=str(p.id), severity="high", title="T",
+                                    amount_centavos=1, evidence={"payout_ids": [str(p.id)]}, detected_on=day))
+        db.flush()
+        assert borrowing_capacity(db, date(2026, 11, 28)).reliability == 1

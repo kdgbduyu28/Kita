@@ -2,6 +2,7 @@
 
 import calendar
 from datetime import date
+from uuid import UUID
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -24,10 +25,32 @@ BUCKETS: dict[str, tuple[EventType, ...]] = {
     "withholding": (EventType.withholding_tax,),
     "other": (EventType.adjustment,),
 }
+LUMP_PAYOUTS = ("paymongo",)
 
 
 def month_end(month: date) -> date:
     return month.replace(day=calendar.monthrange(month.year, month.month)[1])
+
+
+def owed_by_channel(db: Session, until: date | None = None) -> dict[UUID, int]:
+    """Earned but not yet paid out, per channel. Every screen that shows it uses this."""
+    events = (select(MoneyEvent.channel_id, func.sum(MoneyEvent.amount_centavos))
+              .where(MoneyEvent.payout_id.is_(None)).group_by(MoneyEvent.channel_id))
+    # These channels pay lump sums that don't say which payments they cover, so what they paid
+    # comes off the total instead.
+    lumps = (select(Payout.channel_id, func.sum(Payout.amount_centavos))
+             .join(Channel, Channel.id == Payout.channel_id)
+             .where(Channel.kind.in_(LUMP_PAYOUTS),
+                    ~select(MoneyEvent.id).where(MoneyEvent.payout_id == Payout.id).exists())
+             .group_by(Payout.channel_id))
+    if until:
+        events = events.where(MoneyEvent.occurred_on <= until)
+        lumps = lumps.where(Payout.paid_on <= until)
+    owed = {cid: int(v) for cid, v in db.execute(events).all()}
+    for cid, paid in db.execute(lumps).all():
+        # Payouts can cover payments from before the channel was connected.
+        owed[cid] = max(0, owed.get(cid, 0) - int(paid))
+    return {cid: v for cid, v in owed.items() if v}
 
 
 def month_overview(db: Session, month: date) -> OverviewOut:
@@ -49,15 +72,8 @@ def month_overview(db: Session, month: date) -> OverviewOut:
             Payout.paid_on.between(first, last)
         )
     )
-    owed_sum = func.sum(MoneyEvent.amount_centavos)
-    owed_rows = db.execute(
-        select(Channel.id, Channel.kind, Channel.display_name, owed_sum)
-        .join(MoneyEvent, MoneyEvent.channel_id == Channel.id)
-        .where(MoneyEvent.payout_id.is_(None), MoneyEvent.occurred_on <= last)
-        .group_by(Channel.id, Channel.kind, Channel.display_name)
-        .having(owed_sum != 0)
-        .order_by(owed_sum.desc())
-    ).all()
+    owed = owed_by_channel(db, last)
+    channels = {c.id: c for c in db.scalars(select(Channel).where(Channel.id.in_(owed)))}
     latest = db.scalar(select(func.max(MoneyEvent.occurred_on)))
     open_exceptions = db.scalar(
         select(func.count()).select_from(ExceptionRow).where(ExceptionRow.status == "open")
@@ -69,8 +85,9 @@ def month_overview(db: Session, month: date) -> OverviewOut:
         net=sum(buckets.values()),
         received=int(received or 0),
         owed_by_channel=[
-            ChannelAmount(channel_id=r[0], kind=r[1], display_name=r[2], amount=int(r[3]))
-            for r in owed_rows
+            ChannelAmount(channel_id=cid, kind=channels[cid].kind,
+                          display_name=channels[cid].display_name, amount=amount)
+            for cid, amount in sorted(owed.items(), key=lambda t: -t[1])
         ],
         latest_month_with_data=f"{latest:%Y-%m}" if latest else None,
         open_exceptions=int(open_exceptions or 0),

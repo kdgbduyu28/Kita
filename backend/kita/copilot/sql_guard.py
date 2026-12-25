@@ -18,6 +18,8 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.orm import Session
 from sqlglot import exp
 
+from kita.ai.amounts import amounts_in
+
 ALLOWED_VIEWS = {
     "channels", "listings", "orders", "order_lines", "money_events", "payouts",
     "bank_transactions", "exceptions", "tax_withholding",
@@ -33,6 +35,19 @@ TIMEOUT_MS = 5000
 
 class UnsafeSQL(ValueError):
     pass
+
+
+def _refuse_typed_in_numbers(tree: exp.Expression) -> None:
+    """`SELECT 500000 AS amount` would make a number the model invented look like a result."""
+    for select in tree.find_all(exp.Select):
+        if select.find_ancestor(exp.Exists):  # EXISTS (SELECT 1 ...) returns no value
+            continue
+        for column in select.expressions:
+            if column.find(exp.Column, exp.Star):
+                continue
+            if any(not literal.is_string or amounts_in(literal.name)
+                   for literal in column.find_all(exp.Literal)):
+                raise UnsafeSQL("select columns of the views, not typed-in numbers")
 
 
 def check_sql(sql: str) -> str:
@@ -51,7 +66,10 @@ def check_sql(sql: str) -> str:
         if isinstance(node, exp.Insert | exp.Update | exp.Delete | exp.Drop | exp.Create
                       | exp.Alter | exp.Command | exp.Into | exp.Lock):
             raise UnsafeSQL("only read-only SELECT queries are allowed")
+        if isinstance(node, exp.Values):
+            raise UnsafeSQL("read values from the views instead of typing them in")
     ctes = {c.alias_or_name.lower() for c in tree.find_all(exp.CTE)}
+    reads_a_view = False
     for table in tree.find_all(exp.Table):
         name = table.name.lower()
         schema = (table.db or "").lower()
@@ -59,6 +77,10 @@ def check_sql(sql: str) -> str:
             continue
         if schema not in ("", "copilot") or name not in ALLOWED_VIEWS:
             raise UnsafeSQL(f"table {table.sql()} isn't available; use: {sorted(ALLOWED_VIEWS)}")
+        reads_a_view = True
+    if not reads_a_view:
+        raise UnsafeSQL(f"read from at least one of the views: {sorted(ALLOWED_VIEWS)}")
+    _refuse_typed_in_numbers(tree)
     for fn in tree.find_all(exp.Func):
         name = (fn.sql_name() if not isinstance(fn, exp.Anonymous) else fn.name).lower()
         if name in DENIED_FUNCTIONS or name.startswith("pg_"):
@@ -104,7 +126,8 @@ def run_readonly(db: Session, sql: str) -> QueryResult:
         db.execute(text(f"SET LOCAL statement_timeout = {TIMEOUT_MS}"))
         db.execute(text("SET LOCAL search_path = copilot"))
         try:
-            result = db.execute(text(safe))
+            # A colon inside a string ('10:30') isn't a parameter.
+            result = db.execute(text(safe.replace(":", "\\:")))
             columns = list(result.keys())
             rows = [[_plain(v) for v in r] for r in result.fetchmany(MAX_ROWS + 1)]
         except DBAPIError as exc:

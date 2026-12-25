@@ -45,11 +45,12 @@ class OllamaProvider:
                 timeout=self.timeout,
             )
             r.raise_for_status()
-        except httpx.HTTPError as exc:
+            body = r.json()
+            answer = body["message"]["content"]
+        except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
             raise ProviderUnavailable(f"ollama: {exc}") from exc
-        body = r.json()
         return LLMResult(
-            value=parse_json_as(schema, body["message"]["content"]),
+            value=parse_json_as(schema, answer),
             input_tokens=int(body.get("prompt_eval_count", 0)),
             output_tokens=int(body.get("eval_count", 0)),
             latency_ms=int((time.monotonic() - started) * 1000),
