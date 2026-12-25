@@ -91,11 +91,12 @@ def _forecast(db: Session) -> ForecastOut:
         c.weeks.append(ForecastWeek(week_start=f.week_start, p10=f.p10, p50=f.p50, p90=f.p90))
     precomputed = bool(by)
     if not by:
-        for c in compute(db):
-            by[c.channel_id] = ChannelForecastOut(
-                channel_id=c.channel_id, channel_name=c.channel_name, model=c.model, mape=c.mape,
-                weeks=[ForecastWeek(week_start=w, p10=c.p10[i], p50=c.p50[i], p90=c.p90[i])
-                       for i, w in enumerate(c.weeks)])
+        for made in compute(db):
+            by[made.channel_id] = ChannelForecastOut(
+                channel_id=made.channel_id, channel_name=made.channel_name, model=made.model,
+                mape=made.mape,
+                weeks=[ForecastWeek(week_start=w, p10=made.p10[i], p50=made.p50[i], p90=made.p90[i])
+                       for i, w in enumerate(made.weeks)])
     channels = list(by.values())
     total: dict[date, list[int]] = {}
     for c in channels:

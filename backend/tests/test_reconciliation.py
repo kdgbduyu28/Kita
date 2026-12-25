@@ -18,7 +18,15 @@ from kita.domain.reconciliation import (
     match_deposits,
     run_reconciliation,
 )
-from kita.models import BankTransaction, Channel, ExceptionRow, MoneyEvent, Order, Payout, PayoutDepositMatch
+from kita.models import (
+    BankTransaction,
+    Channel,
+    ExceptionRow,
+    MoneyEvent,
+    Order,
+    Payout,
+    PayoutDepositMatch,
+)
 from tests.factories import build_shop
 
 

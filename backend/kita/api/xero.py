@@ -95,8 +95,8 @@ def _centavos(value: Any) -> int:
 
 def usable(t: dict[str, Any]) -> bool:
     """Money that really came in, in pesos. Xero also lists transactions that were deleted."""
-    return (t.get("Status", "AUTHORISED") == "AUTHORISED"
-            and t.get("CurrencyCode", "PHP") == "PHP")
+    return bool(t.get("Status", "AUTHORISED") == "AUTHORISED"
+                and t.get("CurrencyCode", "PHP") == "PHP")
 
 
 @router.post("/bank-sync")
