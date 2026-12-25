@@ -197,6 +197,55 @@ def test_two_payments_with_one_reference_both_count(make_seller: Callable[[str],
         assert db.scalar(select(func.count()).select_from(Order)) == 1
 
 
+def test_rows_from_earlier_syncs_are_corrected_not_doubled(make_seller: Callable[[str], UUID]) -> None:
+    pay = pm_payment(1)
+    pay["attributes"]["paid_at"] = int(EARLY.timestamp())  # type: ignore[index]
+    sid = make_seller("A")
+    with seller_session(sid) as db:
+        ch = Channel(seller_id=sid, kind="paymongo", display_name="PayMongo")
+        db.add(ch)
+        db.flush()
+        order = Order(seller_id=sid, channel_id=ch.id, external_id="WEB-1", placed_at=EARLY,
+                      placed_on=date(2026, 12, 1), completed_on=date(2026, 12, 1), status="completed",
+                      payment_method="card", gross_centavos=150_000, platform_voucher_centavos=0)
+        db.add(order)
+        db.flush()
+        for type_, amount in [("sale", 150_000), ("transaction_fee", -5_250)]:
+            db.add(MoneyEvent(seller_id=sid, channel_id=ch.id, order_id=order.id, type=type_,
+                              amount_centavos=amount, occurred_on=date(2026, 11, 30),
+                              external_key=f"WEB-1:{type_}", meta={"source": "sync"}))
+        db.flush()
+        upsert_batch(db, ch, PayMongoConnector("sk_x").normalize([{**pay, "_stage": "payments"}]))
+        db.expire_all()
+        rows = {e.external_key: (e.amount_centavos, e.occurred_on) for e in db.scalars(select(MoneyEvent))}
+        assert rows == {"pay_1:sale": (150_000, date(2026, 12, 1)),
+                        "pay_1:transaction_fee": (-6_750, date(2026, 12, 1))}
+
+
+@respx.mock
+def test_paymongo_payout_pages_and_only_deposited_ones() -> None:
+    def payout(i: int, status: str) -> dict[str, object]:
+        return {"id": f"po_{i}", "attributes": {
+            "amount": 100, "net_amount": 100, "status": status, "created_at": T0 - i,
+            "status_updated_at": T0, "last_payout_transfer": {"reference_number": f"REF{i}"}}}
+
+    respx.get("https://api.paymongo.com/v1/payments").mock(
+        return_value=httpx.Response(200, json={"data": [], "has_more": False}))
+    route = respx.get("https://api.paymongo.com/v1/payouts").mock(side_effect=[
+        httpx.Response(200, json={"data": [payout(1, "in_transit"), payout(2, "deposited")],
+                                  "pagination": {"next_cursor": "c2"}}),
+        httpx.Response(200, json={"data": [payout(3, "cancelled"), payout(4, "deposited")],
+                                  "pagination": {"next_cursor": None}})])
+    c = PayMongoConnector("sk_x")
+    page = c.fetch({"stage": "payments", "after": "pay_9", "seen": {}})  # a cursor from before
+    found = []
+    while page.has_more:
+        page = c.fetch(page.next_cursor)
+        found += c.normalize(page.items).payouts
+    assert [(p.external_id, p.reference) for p in found] == [("po_2", "REF2"), ("po_4", "REF4")]
+    assert route.calls[1].request.url.params["after"] == "c2"
+
+
 def test_paymongo_fee_includes_everything_kept() -> None:
     pay = pm_payment(1)
     pay["attributes"].update(fee=5_250, foreign_fee=1_500)  # type: ignore[attr-defined]
