@@ -38,6 +38,10 @@ ATTACKS = [
     "RESET ROLE",
     "VACUUM orders",
     "SELECT nextval('x')",
+    "SELECT 500000 AS amount_centavos",
+    "SELECT 500000 AS amount_centavos FROM payouts",
+    "SELECT sum(amount_centavos) FROM payouts UNION SELECT 500000 FROM payouts",
+    "SELECT v.amount FROM payouts, (VALUES (500000)) AS v(amount)",
 ]
 
 
@@ -52,6 +56,17 @@ def test_limit_is_enforced() -> None:
     assert "LIMIT 5" in check_sql("SELECT * FROM orders LIMIT 5")
     assert "LIMIT 200" in check_sql("SELECT * FROM orders LIMIT 100000")
     assert "LIMIT 200" in check_sql("SELECT id FROM orders UNION SELECT id FROM payouts")
+
+
+def test_ordinary_queries_with_numbers_still_run(make_seller) -> None:  # type: ignore[no-untyped-def]
+    shop = build_shop(make_seller("A"), "a@example.com")
+    with seller_session(shop.seller_id) as db:
+        for sql, rows in [
+            ("SELECT count(*), sum(amount_centavos) / 100.0 AS php FROM payouts", 1),
+            ("SELECT id FROM orders WHERE EXISTS (SELECT 1 FROM payouts) LIMIT 2", 2),
+            ("SELECT 'at 10:30' AS note, count(*) FROM orders", 1),
+        ]:
+            assert len(run_readonly(db, sql).rows) == rows, sql
 
 
 def test_ctes_and_schema_prefix_allowed() -> None:

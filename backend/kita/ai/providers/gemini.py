@@ -41,6 +41,8 @@ class GeminiProvider:
             if getattr(exc, "code", None) == 429:
                 raise RateLimited("gemini free tier limit reached") from exc
             raise ProviderUnavailable(f"gemini: {exc}") from exc
+        except Exception as exc:  # noqa: BLE001 - its HTTP client's errors come out raw
+            raise ProviderUnavailable(f"gemini: {type(exc).__name__}") from exc
         usage = resp.usage_metadata
         return LLMResult(
             value=parse_json_as(schema, resp.text or ""),

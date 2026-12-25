@@ -7,6 +7,13 @@ export function formatPhp(centavos: number): string {
   return `${sign}₱${whole.toLocaleString("en-US")}.${String(frac).padStart(2, "0")}`;
 }
 
+/** Centavos from what a person types: "1,234.50", "₱1234.5". Null if it isn't an amount. */
+export function parsePhp(text: string): number | null {
+  const m = /^₱?\s*(\d{1,3}(?:,\d{3})+|\d+)(?:\.(\d{1,2}))?$/.exec(text.trim());
+  if (!m) return null;
+  return Number(m[1].replaceAll(",", "")) * 100 + Number((m[2] ?? "").padEnd(2, "0"));
+}
+
 /** Whole pesos with no centavos, for chart axes: "₱120k". */
 export function formatPhpShort(centavos: number): string {
   const pesos = centavos / 100;

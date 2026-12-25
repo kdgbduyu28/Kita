@@ -25,8 +25,6 @@ BUCKETS: dict[str, tuple[EventType, ...]] = {
     "withholding": (EventType.withholding_tax,),
     "other": (EventType.adjustment,),
 }
-
-
 LUMP_PAYOUTS = ("paymongo",)
 
 

@@ -9,6 +9,7 @@ from sqlalchemy import case, func, select
 from kita.ai.explainer import explain
 from kita.ai.router import AllRoutesFailed, routes_for
 from kita.auth.deps import CurrentUser, SellerDB
+from kita.auth.limits import use_ai
 from kita.domain.actions import ActionError, resolve_exception
 from kita.domain.reconciliation import run_reconciliation
 from kita.domain.weekly import KindTotal, Missing2307, weekly_summary
@@ -171,6 +172,7 @@ def ask_ai(
     if not routes:
         raise HTTPException(503, "no AI model is available right now; the explanation above is "
                                  "Kita's built-in one")
+    use_ai(user.id)
     try:
         result, label = explain(db, row, routes)
     except AllRoutesFailed as exc:

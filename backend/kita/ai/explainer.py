@@ -4,19 +4,22 @@ Templates explain every exception for free (and fill the demo). "Ask AI to expla
 evidence, never buyer data, to a model, which must cite only ids it was given.
 """
 
+import json
 from typing import Any
 
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from kita.ai.amounts import unsupported
 from kita.ai.llm import InvalidOutput
 from kita.ai.router import Route, run_task
+from kita.ai.untrusted import fence
 from kita.models import BankTransaction, MoneyEvent, Order, Payout
 from kita.models.recon import ExceptionRow
 from kita.money import format_php
 
-PROMPT_VERSION = "explain-v1"
+PROMPT_VERSION = "explain-v2"
 
 TEMPLATES: dict[str, str] = {
     "payout_mismatch": (
@@ -90,7 +93,8 @@ SYSTEM = (
 
 def gather_evidence(db: Session, exc: ExceptionRow) -> dict[str, Any]:
     ev = exc.evidence or {}
-    out: dict[str, Any] = {"problem": exc.kind, "title": exc.title}
+    out: dict[str, Any] = {"problem": exc.kind, "title": exc.title,
+                           "amount": format_php(abs(exc.amount_centavos))}
     if ids := ev.get("payout_ids"):
         rows = db.scalars(select(Payout).where(Payout.id.in_(ids))).all()
         out["payouts"] = [{"id": str(p.id), "ref": p.external_id, "paid_on": str(p.paid_on),
@@ -100,6 +104,7 @@ def gather_evidence(db: Session, exc: ExceptionRow) -> dict[str, Any]:
         for e in evs:
             totals[e.type] = totals.get(e.type, 0) + e.amount_centavos
         out["payout_breakdown"] = {k: format_php(v) for k, v in sorted(totals.items())}
+        out["payout_breakdown_total"] = format_php(sum(totals.values()))
     if ids := ev.get("order_ids"):
         orders = db.scalars(select(Order).where(Order.id.in_(ids))).all()
         out["orders"] = [{"id": str(o.id), "ref": o.external_id, "status": o.status,
@@ -125,18 +130,20 @@ def _all_ids(evidence: dict[str, Any]) -> set[str]:
 
 
 def explain(db: Session, exc: ExceptionRow, routes: list[Route]) -> tuple[Explanation, str]:
-    import json
-
     evidence = gather_evidence(db, exc)
     allowed = _all_ids(evidence)
+    facts = json.dumps(evidence, ensure_ascii=False, indent=1)
 
     def validate(out: Explanation) -> None:
         stray = [i for i in out.cited_ids if i not in allowed]
         if stray:
             raise InvalidOutput(f"cited ids not in the evidence: {stray}")
+        said = "\n".join((out.summary, out.likely_cause, out.suggested_action))
+        if made_up := unsupported(said, facts):
+            raise InvalidOutput(f"amounts not in the evidence: {made_up}")
 
     prompt = (
-        "<evidence>\n" + json.dumps(evidence, ensure_ascii=False, indent=1) + "\n</evidence>\n\n"
+        fence("evidence", facts) + "\n\n"
         "Explain what happened, the likely cause, and what the seller should do next."
     )
     return run_task("explain_exception", routes, system=SYSTEM, prompt=prompt,

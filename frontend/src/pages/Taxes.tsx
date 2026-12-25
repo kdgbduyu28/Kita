@@ -3,7 +3,7 @@ import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { CertificateOut, ChannelOut, TaxRowOut } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
-import { formatPhp } from "../lib/money";
+import { formatPhp, parsePhp } from "../lib/money";
 
 const STATUS: Record<TaxRowOut["status"], { label: string; style: string }> = {
   ok: { label: "2307 matches", style: "text-kita-700" },
@@ -134,13 +134,14 @@ function ReviewForm({ cert, channels, onDone }: { cert: CertificateOut; channels
   const [channelId, setChannelId] = useState(cert.channel_id ?? guess?.id ?? "");
   const [period, setPeriod] = useState(cert.period ?? "");
   const [tax, setTax] = useState(cert.tax_withheld != null ? (cert.tax_withheld / 100).toFixed(2) : "");
+  const centavos = parsePhp(tax);
   const confirm = useMutation({
     mutationFn: () =>
       api<CertificateOut>(`/taxes/certificates/${cert.id}/confirm`, {
         method: "POST",
         body: JSON.stringify({
           channel_id: channelId, period, payor_name: cert.payor_name, payor_tin: cert.payor_tin, payee_tin: cert.payee_tin,
-          atc: cert.atc, income_payment: cert.income_payment, tax_withheld: Math.round(parseFloat(tax) * 100),
+          atc: cert.atc, income_payment: cert.income_payment, tax_withheld: centavos,
         }),
       }),
     onSuccess: onDone,
@@ -166,7 +167,9 @@ function ReviewForm({ cert, channels, onDone }: { cert: CertificateOut; channels
           <input className={`field w-36 ${flagged.has("tax_withheld") ? "ring-2 ring-amber-400" : ""}`} value={tax} onChange={(e) => setTax(e.target.value)} inputMode="decimal" />
         </label>
       </div>
-      <button className="btn-primary" disabled={!channelId || !/^\d{4}-Q[1-4]$/.test(period) || !tax || confirm.isPending} onClick={() => confirm.mutate()}>
+      {tax && centavos === null && <p className="text-amber-800">Write the tax as an amount, like 1,234.50.</p>}
+      {confirm.isError && <p role="alert" className="text-red-700">{confirm.error instanceof ApiError ? confirm.error.detail : "Couldn’t save the certificate."}</p>}
+      <button className="btn-primary" disabled={!channelId || !/^\d{4}-Q[1-4]$/.test(period) || centavos === null || confirm.isPending} onClick={() => confirm.mutate()}>
         Save certificate
       </button>
     </div>

@@ -12,8 +12,9 @@ import os
 from sqlalchemy import func, select
 
 from evals.harness import RESULTS, EvalCase, EvalResult, run_eval, score_table
+from kita.ai.amounts import amounts_in
 from kita.ai.router import Route
-from kita.copilot.agent import CopilotAnswer, amounts_in, answer
+from kita.copilot.agent import CopilotAnswer, answer
 from kita.db import seller_session, system_session
 from kita.models import Channel, ExceptionRow, MoneyEvent, Seller
 from kita.money import format_php

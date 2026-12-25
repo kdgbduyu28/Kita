@@ -8,6 +8,7 @@ from sqlalchemy import func, select
 from kita.ai.matcher import make_judge
 from kita.ai.router import routes_for
 from kita.auth.deps import CurrentUser, SellerDB
+from kita.auth.limits import use_ai
 from kita.domain.actions import ActionError, decide_match
 from kita.domain.matching import run_matching
 from kita.models import (
@@ -56,6 +57,8 @@ def run(db: SellerDB, user: CurrentUser,
         x_claude_key: Annotated[str | None, Header()] = None) -> dict[str, int]:
     routes = routes_for("product_match", source="sample" if user.is_demo else "upload",
                         claude_key=x_claude_key)
+    if routes:
+        use_ai(user.id)
     s = run_matching(db, user.seller_id, judge=make_judge(routes) if routes else None)
     return s.__dict__
 

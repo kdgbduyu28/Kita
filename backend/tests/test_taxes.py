@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 
 from fastapi.testclient import TestClient
 from sqlalchemy import select
@@ -8,7 +8,9 @@ from kita.db import seller_session
 from kita.demo.certificates import CertificateFacts, render_certificate
 from kita.demo.reset import reset_demo
 from kita.domain.withholding import quarter_bounds, quarter_of, withholding_summary
+from kita.models import TaxCertificate
 from kita.models.recon import ExceptionRow
+from tests.factories import build_shop
 
 
 def test_quarters() -> None:
@@ -59,3 +61,33 @@ def test_demo_user_upload_rules(client: TestClient, db_url: str) -> None:
     assert r.status_code == 403
     summary = client.get("/api/v1/taxes/summary").json()
     assert any(row["status"] == "missing" for row in summary)
+
+
+def test_the_newest_certificate_counts_and_bad_values_are_refused(client: TestClient, db_url: str) -> None:
+    sid, _ = reset_demo(7)
+    client.post("/api/v1/auth/demo")
+    h = {"X-CSRF-Token": client.cookies["kita_csrf"]}
+    with seller_session(sid) as db:
+        row = next(r for r in withholding_summary(db, date(2026, 11, 28)) if r.status == "mismatch")
+        fixed = TaxCertificate(seller_id=sid, filename="fixed.pdf", sha256="f" * 64, content=b"%PDF", extraction={},
+                               method="llm", status="needs_review", created_at=datetime.now(UTC) + timedelta(minutes=1))
+        db.add(fixed)
+        db.flush()
+        cert_id = fixed.id
+    url = f"/api/v1/taxes/certificates/{cert_id}/confirm"
+    good = {"channel_id": str(row.channel_id), "period": row.period, "tax_withheld": row.ledger_withheld}
+    for bad in ({"period": "2026"}, {"period": "2026-Q5"}, {"tax_withheld": -1}):
+        assert client.post(url, json={**good, **bad}, headers=h).status_code == 422, bad
+    assert client.post(url, json=good, headers=h).status_code == 200
+    summary = client.get("/api/v1/taxes/summary").json()
+    assert next(r for r in summary if (r["channel_id"], r["period"]) == (good["channel_id"], row.period))["status"] == "ok"
+
+
+def test_a_certificate_cannot_name_another_shops_channel(client: TestClient, make_seller) -> None:  # type: ignore[no-untyped-def]
+    other = build_shop(make_seller("B"), "b@example.com")
+    build_shop(make_seller("A"), "a@example.com")
+    client.post("/api/v1/auth/login", json={"email": "a@example.com", "password": "pass-1234"})
+    r = client.post("/api/v1/taxes/certificates", data={"channel_id": str(other.channel_id)},
+                    files={"file": ("x.pdf", b"%PDF-1.4", "application/pdf")},
+                    headers={"X-CSRF-Token": client.cookies["kita_csrf"]})
+    assert r.status_code == 422

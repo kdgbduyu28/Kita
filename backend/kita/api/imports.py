@@ -79,7 +79,7 @@ def list_imports(db: SellerDB) -> list[ImportOut]:
 
 
 @router.post("")
-async def upload(
+def upload(
     db: SellerDB,
     user: CurrentUser,
     channel_id: Annotated[UUID, Form()],
@@ -95,7 +95,7 @@ async def upload(
         raise HTTPException(404, "channel not found")
     if channel.kind not in MARKETPLACES:
         raise HTTPException(422, "report imports are for Shopee, Lazada and TikTok Shop channels")
-    content = await file.read(MAX_BYTES + 1)
+    content = file.file.read(MAX_BYTES + 1)
     if len(content) > MAX_BYTES:
         raise HTTPException(413, "files must be 5 MB or smaller")
     sha = hashlib.sha256(content).hexdigest()

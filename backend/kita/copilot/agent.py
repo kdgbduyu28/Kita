@@ -6,15 +6,16 @@ amounts that appear in tool results and cite only refs that tools returned.
 """
 
 import json
-import re
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 from sqlalchemy.orm import Session
 
+from kita.ai.amounts import unsupported
 from kita.ai.llm import InvalidOutput
 from kita.ai.router import Route, run_task
+from kita.ai.untrusted import fence
 from kita.copilot.tools import TOOLS, ToolResult, call_tool
 from kita.domain.actions import (
     MAX_PROPOSALS,
@@ -23,12 +24,10 @@ from kita.domain.actions import (
     ProposalDraft,
     draft_proposal,
 )
-from kita.money import parse_php
 
-PROMPT_VERSION = "copilot-v2"
+PROMPT_VERSION = "copilot-v3"
 PROPOSE = "propose_action"
 MAX_TOOL_CALLS = 6
-_PESO = re.compile(r"-?₱\s?\d[\d,]*(?:\.\d{1,2})?")
 
 SYSTEM = (
     "You are Kita's copilot for a small Philippine online seller. You answer questions about "
@@ -106,28 +105,6 @@ def _propose(db: Session, args: dict[str, Any], seen: set[str],
     return ToolResult(f"Proposed, waiting for the seller's approval: {draft.summary}")
 
 
-def amounts_in(text: str) -> set[int]:
-    out = set()
-    for m in _PESO.findall(text):
-        try:
-            out.add(abs(parse_php(m.replace(" ", ""))))
-        except ValueError:
-            continue
-    return out
-
-
-def unsupported(answer: str, evidence: str) -> list[str]:
-    allowed = amounts_in(evidence)
-    bad = []
-    for m in _PESO.findall(answer):
-        try:
-            if abs(parse_php(m.replace(" ", ""))) not in allowed:
-                bad.append(m)
-        except ValueError:
-            continue
-    return bad
-
-
 def answer(
     db: Session, question: str, routes: list[Route], month_hint: str | None = None
 ) -> CopilotAnswer:
@@ -145,8 +122,7 @@ def answer(
             f"Tools:\n{tools_prompt()}\n\n"
             + (f"The ledger's latest month is {month_hint}.\n\n" if month_hint else "")
             + f"Question: {question}\n\n"
-            + ("<transcript>\n" + "\n\n".join(transcript) + "\n</transcript>\n\n"
-               if transcript else "")
+            + (fence("transcript", "\n\n".join(transcript)) + "\n\n" if transcript else "")
             + (f"{feedback}\n\n" if feedback else "")
             + ("You have used all your tool calls. Answer now with kind=answer."
                if must_answer else "Reply with the next step: one tool call, or the answer.")
@@ -174,7 +150,10 @@ def answer(
                                   else call_tool(db, step.tool, args))
             steps.append(StepLog(step.tool, args, result.ok, result.text[:200]))
             refs.update(result.refs)
-            evidence.append(result.text)
+            # A refusal repeats what the model sent, and a proposal is the model's own idea:
+            # neither proves an amount.
+            if result.ok and step.tool != PROPOSE:
+                evidence.append(result.text)
             call = json.dumps(args, ensure_ascii=False)
             transcript.append(f"Called {step.tool}({call}):\n{result.text}")
             feedback = None

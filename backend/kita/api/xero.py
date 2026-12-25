@@ -1,4 +1,6 @@
 from datetime import date, timedelta
+from decimal import ROUND_HALF_UP, Decimal
+from typing import Any
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import RedirectResponse
@@ -19,6 +21,7 @@ from kita.connectors.xero import (
 from kita.crypto import CredentialsUnavailable, decrypt, encrypt
 from kita.domain.overview import month_overview
 from kita.models import BankTransaction, Channel
+from kita.timeutil import manila_today
 
 router = APIRouter(prefix="/xero", tags=["xero"])
 
@@ -86,10 +89,20 @@ def push_journal(db: SellerDB, body: JournalIn) -> dict[str, str]:
     return {"journal_id": journal_id, "status": "DRAFT"}
 
 
+def _centavos(value: Any) -> int:
+    return int((Decimal(str(value)) * 100).to_integral_value(ROUND_HALF_UP))
+
+
+def usable(t: dict[str, Any]) -> bool:
+    """Money that really came in, in pesos. Xero also lists transactions that were deleted."""
+    return (t.get("Status", "AUTHORISED") == "AUTHORISED"
+            and t.get("CurrencyCode", "PHP") == "PHP")
+
+
 @router.post("/bank-sync")
 def bank_sync(db: SellerDB, user: CurrentUser) -> dict[str, int]:
     ch, client = _channel(db)
-    since = date.today() - timedelta(days=120)
+    since = manila_today() - timedelta(days=120)
     try:
         items = client.bank_transactions(since)
     except (ConnectorError, RetryableError) as exc:
@@ -97,11 +110,15 @@ def bank_sync(db: SellerDB, user: CurrentUser) -> dict[str, int]:
     _save_tokens(ch, client)
     created = 0
     for t in items:
+        if not usable(t):
+            continue
+        ref = t.get("Reference") or ""
+        words = ref or (t.get("Contact") or {}).get("Name") or "Xero"
         r = db.execute(pg_insert(BankTransaction).values(
             seller_id=user.seller_id, account="bank", posted_on=parse_xero_date(t["Date"]),
-            amount_centavos=round(float(t["Total"]) * 100),
-            description=(t.get("Reference") or t.get("Contact", {}).get("Name") or "Xero")[:300],
-            reference=t.get("Reference"), external_key=f"xero:{t['BankTransactionID']}",
+            amount_centavos=_centavos(t["Total"]),
+            description=words[:300], reference=ref[:120] or None,
+            external_key=f"xero:{t['BankTransactionID']}",
         ).on_conflict_do_nothing(index_elements=["seller_id", "account", "external_key"])
             .returning(BankTransaction.id))
         created += r.scalar() is not None

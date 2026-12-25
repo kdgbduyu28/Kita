@@ -4,9 +4,10 @@ import json
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
+from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from kita.copilot.sql_guard import UnsafeSQL, run_readonly
@@ -24,6 +25,9 @@ from kita.models import (
 )
 from kita.money import format_php
 from kita.rag.search import search
+from kita.timeutil import manila_today
+
+MAX_EXCEPTIONS = 50
 
 
 @dataclass
@@ -45,7 +49,8 @@ SCHEMA_HELP = (
     "payouts(id, channel_id, external_id, paid_on, amount_centavos, destination, reference), "
     "bank_transactions(id, account, posted_on, amount_centavos, description), "
     "exceptions(id, kind, severity, status, title, amount_centavos, channel_id, detected_on), "
-    "tax_withholding(channel_id, year, quarter, withheld_centavos)."
+    "tax_withholding(channel_id, year, quarter, withheld_centavos). Name every money column you "
+    "compute so that it ends in _centavos; it is then shown in pesos too."
 )
 
 
@@ -56,8 +61,10 @@ def _money_cols(columns: list[str], rows: list[list[Any]]) -> list[list[Any]]:
     for r in rows:
         r2 = list(r)
         for i in idx:
-            if isinstance(r2[i], int):
-                r2[i] = f"{r2[i]} ({format_php(r2[i])})"
+            if isinstance(r2[i], int | float) and not isinstance(r2[i], bool):
+                # An average can end in a fraction of a centavo.
+                whole = int(Decimal(str(r2[i])).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+                r2[i] = f"{whole} ({format_php(whole)})"
         out.append(r2)
     return out
 
@@ -107,8 +114,9 @@ def payout_breakdown(db: Session, ref: str) -> ToolResult:
             .where(MoneyEvent.payout_id == prev.id).group_by(MoneyEvent.type)
         ).all())
         diffs = []
-        for t, v, _ in lines:
-            d = int(v) - int(prev_lines.get(t, 0))
+        now = {t: int(v) for t, v, _ in lines}
+        for t in [*now, *(t for t in prev_lines if t not in now)]:
+            d = now.get(t, 0) - int(prev_lines.get(t, 0))
             if d:
                 diffs.append(f"{t} {'+' if d > 0 else ''}{format_php(d)}")
         text.append(f"Previous payout {prev.external_id} on {prev.paid_on}: "
@@ -118,11 +126,22 @@ def payout_breakdown(db: Session, ref: str) -> ToolResult:
 
 
 def open_exceptions(db: Session) -> ToolResult:
-    rows = db.scalars(select(ExceptionRow).where(ExceptionRow.status == "open").limit(30)).all()
+    severity = case({"high": 0, "medium": 1}, value=ExceptionRow.severity, else_=2)
+    is_open = ExceptionRow.status == "open"
+    rows = db.scalars(
+        select(ExceptionRow).where(is_open)
+        .order_by(severity, func.abs(ExceptionRow.amount_centavos).desc(), ExceptionRow.id)
+        .limit(MAX_EXCEPTIONS)
+    ).all()
     if not rows:
         return ToolResult("No open exceptions.")
+    total = db.scalar(select(func.count()).select_from(ExceptionRow).where(is_open)) or 0
+    shown = f", the first {len(rows)} shown" if total > len(rows) else ""
     return ToolResult(
-        "\n".join(f"- [{e.severity}] {e.title} (exception:{e.id})" for e in rows),
+        f"{total} open problems{shown}, most serious first:\n" + "\n".join(
+            f"- [{e.severity}] {e.title}"
+            + (f", amount {format_php(e.amount_centavos)}" if e.amount_centavos else "")
+            + f" (exception:{e.id})" for e in rows),
         {f"exception:{e.id}": e.title for e in rows},
     )
 
@@ -164,7 +183,7 @@ def month_summary(db: Session, month: str) -> ToolResult:
 
 
 def withholding_status(db: Session) -> ToolResult:
-    as_of = ledger_as_of(db) or date.today()
+    as_of = ledger_as_of(db) or manila_today()
     rows = withholding_summary(db, as_of)
     def cert(r: object) -> str:
         v = getattr(r, "certificate_withheld", None)

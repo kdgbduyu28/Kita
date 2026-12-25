@@ -1,4 +1,4 @@
-"""Counting failed attempts in kita.rate_limit_hits (migration 0012).
+"""Counting failed attempts, and AI use, in kita.rate_limit_hits (migration 0012).
 
 Keys are HMACs of the email, IP or link id under the app secret, so the table never holds a
 raw address. Only system sessions (the table owner) touch it.
@@ -7,15 +7,18 @@ raw address. Only system sessions (the table owner) touch it.
 import hashlib
 import hmac
 from datetime import UTC, datetime, timedelta
+from uuid import UUID
 
 from fastapi import HTTPException, Request
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
 from kita.config import get_settings
+from kita.db import system_session
 
 WINDOW = timedelta(minutes=15)
 KEEP = timedelta(days=1)
+AI_PER_DAY = 60
 
 
 def client_ip(request: Request) -> str:
@@ -49,6 +52,14 @@ def hit(db: Session, bucket: str, value: str) -> None:
 def clear(db: Session, bucket: str, value: str) -> None:
     db.execute(text("DELETE FROM kita.rate_limit_hits WHERE bucket = :b AND key_hash = :k"),
                {"b": bucket, "k": _key(bucket, value)})
+
+
+def use_ai(user_id: UUID) -> None:
+    """Count one press of an AI button (explain, match, read a 2307) and refuse too many a day."""
+    with system_session() as db:
+        if count(db, "ai_day", str(user_id), KEEP) >= AI_PER_DAY:
+            raise HTTPException(429, "you've used the AI features a lot today; try again tomorrow")
+        hit(db, "ai_day", str(user_id))
 
 
 def too_many(message: str, headers: dict[str, str] | None = None) -> HTTPException:
