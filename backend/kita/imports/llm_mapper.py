@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 from kita.ai.llm import InvalidOutput
 from kita.ai.router import Route, run_task
 from kita.imports.read import Table
-from kita.imports.rules_mapper import infer_date_format
+from kita.imports.rules_mapper import doubt, guess_date_format
 from kita.imports.schema import FIELD_HELP, ColumnMapping, Mapping, TargetField
 
 PROMPT_VERSION = "mapper-v1"
@@ -79,7 +79,9 @@ def llm_mapping(table: Table, channel_kind: str, routes: list[Route]) -> Mapping
     fmt = out.date_format
     if date_src and date_src.source:
         idx = table.headers.index(date_src.source)
-        checked = infer_date_format([r[idx] for r in table.rows[:20]])
+        checked, unsure = guess_date_format([r[idx] for r in table.rows])
         fmt = checked or fmt
+        if unsure:
+            columns = [doubt(c) if c.field == TargetField.settled_on else c for c in columns]
     return Mapping(columns=columns, date_format=fmt, header_row=table.header_row,
                    method="llm", route=label)

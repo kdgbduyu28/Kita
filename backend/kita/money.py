@@ -10,6 +10,7 @@ _PESO = re.compile(
     (?P<open>\()?\s*
     (?P<sign>-)?\s*
     (?:₱|PHP|Php|php)?\s*
+    (?P<sign2>-)?\s*
     (?P<int>\d{1,3}(?:,\d{3})+|\d+)
     (?:\.(?P<frac>\d{1,2}))?
     \s*(?P<close>\))?\s*$""",
@@ -19,13 +20,14 @@ _PESO = re.compile(
 
 def parse_php(text: str) -> int:
     """Parse "₱1,234.50", "PHP 1,234", "(1,234.00)", "-12" and similar into centavos."""
-    m = _PESO.match(text)
-    if not m or bool(m["open"]) != bool(m["close"]) or (m["open"] and m["sign"]):
+    m = _PESO.match(text.replace("\u2212", "-"))  # some exports use the true minus sign
+    signs = sum(bool(m[g]) for g in ("open", "sign", "sign2")) if m else 0
+    if not m or bool(m["open"]) != bool(m["close"]) or signs > 1:
         raise ValueError(f"not a peso amount: {text!r}")
     whole = int(m["int"].replace(",", ""))
     frac = (m["frac"] or "").ljust(2, "0")
     centavos = whole * 100 + int(frac)
-    return -centavos if (m["sign"] or m["open"]) else centavos
+    return -centavos if signs else centavos
 
 
 def format_php(centavos: int) -> str:

@@ -19,13 +19,16 @@ from kita.money import format_php, parse_php, pct
         ("0", 0),
         ("Php 0.05", 5),
         ("-₱1,234.50", -123450),
+        ("₱-1,234.50", -123450),
+        ("PHP -12", -1200),
+        ("−12.00", -1200),
     ],
 )
 def test_parse_php_ok(text: str, expected: int) -> None:
     assert parse_php(text) == expected
 
 
-@pytest.mark.parametrize("text", ["", "abc", "1.234,50", "12.345", "₱", "1,23", "--5", "(5", "(-5)"])
+@pytest.mark.parametrize("text", ["", "abc", "1.234,50", "12.345", "₱", "1,23", "--5", "(5", "(-5)", "-₱-5", "(₱-5)"])
 def test_parse_php_rejects(text: str) -> None:
     with pytest.raises(ValueError):
         parse_php(text)
