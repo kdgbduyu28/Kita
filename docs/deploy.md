@@ -29,6 +29,9 @@ The free service sleeps after 15 idle minutes; the first request after that take
 minute. Free instance hours are shared by every free service in the workspace (750 a month),
 and a sleeping service uses none.
 
+To connect a TikTok Shop, also add the three `KITA_TIKTOK_*` values described in
+[marketplace-apis.md](marketplace-apis.md#setting-it-up-owner). Without them the feature is hidden.
+
 ## 3. Cloudflare Pages (web app)
 
 - Direct upload, like the other projects: `cd frontend && npm run build && npx wrangler pages deploy --branch main`.

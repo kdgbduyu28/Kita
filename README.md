@@ -25,7 +25,7 @@ sleeps when idle, so the first load can take a minute).
 |---|---|
 | **Overview** | a monthly waterfall from gross sales through vouchers, commission, fees, shipping, refunds and withholding to net; cash received and still owed by channel |
 | **Ledger** | every money event, filterable, with an order drawer showing items, events and payouts |
-| **Channels** | Shopee, Lazada and TikTok report imports in any column layout; live PayMongo, Xendit and Shopify syncs with sync health; Xero journals and bank deposits |
+| **Channels** | Shopee, Lazada and TikTok report imports in any column layout; live PayMongo, Xendit and Shopify syncs with sync health; an optional TikTok Shop connection that matches settlements with reports already imported; Xero journals and bank deposits |
 | **Payouts** | each payout's breakdown and the bank or GCash deposit it matched |
 | **Exceptions** | short payouts, missing or combined deposits, stuck COD remittances, returns with no refund, double-charged fees, unusual payouts, missing or mismatched 2307s, each explained in plain language; a weekly summary in pesos with the 2307s to chase, also sent by webhook every Monday |
 | **Taxes** | RR 16-2023 withholding by platform and quarter vs the 2307s on file; upload a 2307 and Kita reads it |
@@ -116,4 +116,6 @@ Plans 1–10 of the [design](docs/superpowers/specs/2026-11-29-kita-design.md) a
 TypeScript check pass locally against Postgres 17 + pgvector, and every page has been checked in
 a browser on the seeded demo. Not yet verified: the copilot and "Ask AI" against a real model
 (no local model was installed for the check), and the live connectors (PayMongo, Xendit,
-Shopify, Xero) against their test APIs. See the [engineering log](docs/engineering-log.md).
+Shopify, Xero) against their test APIs. The TikTok Shop connector is newer: it is written from
+TikTok's public documentation, its tests use a fake TikTok, and it stays hidden until an app is
+configured ([setup and open questions](docs/marketplace-apis.md#tiktok-shop-connector)). See the [engineering log](docs/engineering-log.md).
