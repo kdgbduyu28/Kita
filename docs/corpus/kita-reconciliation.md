@@ -5,7 +5,7 @@ title: What Kita checks
 
 Every time it reconciles, Kita checks:
 - that each payout equals the sum of the orders and fees in it (otherwise: payout doesn't add up);
-- that each payout reached the bank or GCash within its window (otherwise: deposit missing), including two payouts arriving as one deposit;
+- that each payout reached the bank or GCash within its window (otherwise: deposit missing), including two payouts arriving as one deposit. Kita only says a deposit is missing when it has that account's transactions from before the payout to after the window;
 - that completed COD orders are paid out within 14 days;
 - that returned orders have a refund;
 - that no fee is charged twice on one order;

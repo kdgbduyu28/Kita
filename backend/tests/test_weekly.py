@@ -29,7 +29,7 @@ def test_counts_the_manila_week_and_only_money_in_totals(make_seller: Callable[[
     monday = datetime(2026, 12, 13, 16, 0, tzinfo=UTC)  # 00:00 on Mon Dec 14 in Manila
     with seller_session(sid) as db:
         db.add_all([
-            _exc(sid, "in", "payout_mismatch", -120_400, monday),
+            _exc(sid, "in", "payout_mismatch", 120_400, monday),
             _exc(sid, "before", "missing_deposit", 50_000, monday - timedelta(seconds=1)),
             _exc(sid, "look", "missing_2307", 99_900, monday),
             _exc(sid, "done", "duplicate_fee", 1_000, monday - timedelta(days=30),
@@ -46,6 +46,16 @@ def test_counts_the_manila_week_and_only_money_in_totals(make_seller: Callable[[
     assert [t["title"] for t in s.top_open] == ["T-in", "T-before"]
     assert [k.kind for k in s.open_by_kind] == ["payout_mismatch", "missing_deposit", "missing_2307"]
     assert "Dec 14 to Dec 20, 2026" in s.text and "\u20b11,704.00 to recover" in s.text
+
+
+def test_an_overpaid_payout_has_nothing_to_recover(make_seller: Callable[[str], UUID]) -> None:
+    sid = make_seller("A")
+    with seller_session(sid) as db:
+        db.add(_exc(sid, "over", "payout_mismatch", -90_000, datetime(2026, 12, 16, tzinfo=UTC)))
+        db.flush()
+        s = weekly_summary(db, SUNDAY)
+    assert (s.open_count, s.open_amount, s.top_open) == (1, 0, [])
+    assert s.open_by_kind[0].amount == 0
 
 
 def test_demo_chases_the_missing_2307_until_ignored(db_url: str) -> None:

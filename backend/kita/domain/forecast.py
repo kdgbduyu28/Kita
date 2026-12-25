@@ -14,10 +14,11 @@ from dataclasses import dataclass
 from datetime import date, timedelta
 from uuid import UUID
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
 
-from kita.models import Channel, Forecast, MoneyEvent, Payout
+from kita.domain.overview import owed_by_channel
+from kita.models import Channel, Forecast, Payout
 
 HORIZON = 13
 MIN_WEEKS = 12
@@ -111,10 +112,7 @@ def compute(db: Session) -> list[ChannelForecast]:
     if not weeks:
         return []
     names = dict(db.execute(select(Channel.id, Channel.display_name)).all())
-    owed = dict(db.execute(
-        select(MoneyEvent.channel_id, func.sum(MoneyEvent.amount_centavos))
-        .where(MoneyEvent.payout_id.is_(None)).group_by(MoneyEvent.channel_id)
-    ).all())
+    owed = owed_by_channel(db)
     future = [weeks[-1] + timedelta(weeks=i + 1) for i in range(HORIZON)]
     out = []
     for cid, y in series.items():
@@ -127,7 +125,7 @@ def compute(db: Session) -> list[ChannelForecast]:
                 continue
         _, name, fn, mape = min(scored, key=lambda t: t[0])
         lo, mid, hi = fn(y, HORIZON)
-        earned = max(0, int(owed.get(cid, 0) or 0))  # cash already earned, paid next week
+        earned = max(0, owed.get(cid, 0))  # cash already earned, paid next week
         lo, mid, hi = ([lo[0] + earned] + lo[1:], [mid[0] + earned] + mid[1:],
                        [hi[0] + earned] + hi[1:])
         out.append(ChannelForecast(cid, names.get(cid, "?"), name, mape, future,

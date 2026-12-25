@@ -24,9 +24,14 @@ from kita.models import (
     PayoutDepositMatch,
 )
 from kita.money import format_php
+from kita.timeutil import manila_today
 
 DEPOSIT_WINDOW = {"bank": 3, "gcash": 1}
+REFERENCE_DAYS = 30  # a late deposit that names the payout is still that payout's
+COMBINED_DAYS = 10  # two payouts further apart than this don't arrive together
+MIN_REFERENCE = 6  # shorter references turn up in descriptions by chance
 STUCK_COD_DAYS = 14
+GONE = "no longer detected"
 FEE_TYPES = ("commission", "transaction_fee", "service_fee", "shipping_fee_charged")
 
 
@@ -67,7 +72,9 @@ def check_payout_sums(db: Session) -> list[ExceptionDraft]:
     rows = db.execute(
         select(Payout.id, Payout.channel_id, Payout.external_id, Payout.paid_on,
                Payout.amount_centavos, total)
-        .outerjoin(MoneyEvent, MoneyEvent.payout_id == Payout.id)
+        # Some channels (PayMongo) don't say which payments a payout covers. With nothing linked
+        # there is nothing to add up.
+        .join(MoneyEvent, MoneyEvent.payout_id == Payout.id)
         .group_by(Payout.id)
         .having(Payout.amount_centavos != total)
     ).all()
@@ -88,36 +95,51 @@ def check_payout_sums(db: Session) -> list[ExceptionDraft]:
 
 
 def match_deposits(db: Session, as_of: date) -> tuple[int, list[ExceptionDraft]]:
-    """Match payouts to bank/GCash deposits: exact amount first, then two payouts in one deposit."""
+    """Match payouts to bank/GCash deposits: by reference, then by amount, then two payouts in
+    one deposit."""
     db.execute(delete(PayoutDepositMatch))
     payouts = db.execute(
         select(Payout.id, Payout.channel_id, Payout.external_id, Payout.paid_on,
-               Payout.amount_centavos, Payout.destination, Payout.seller_id)
+               Payout.amount_centavos, Payout.destination, Payout.seller_id,
+               Payout.reference)
+        .where(Payout.amount_centavos > 0)  # nothing arrives for a zero or negative payout
         .order_by(Payout.paid_on, Payout.external_id)
     ).all()
     deposits = db.execute(
         select(BankTransaction.id, BankTransaction.account, BankTransaction.posted_on,
-               BankTransaction.amount_centavos)
+               BankTransaction.amount_centavos, BankTransaction.reference,
+               BankTransaction.description)
         .where(BankTransaction.amount_centavos > 0)
         .order_by(BankTransaction.posted_on, BankTransaction.id)
     ).all()
-    by_amount: defaultdict[tuple[str, int], list[tuple[UUID, date]]] = defaultdict(list)
-    for dep, account, posted, amount in deposits:
-        by_amount[(account, amount)].append((dep, posted))
+    # Where each account's statement starts and ends. Money out counts too: it shows that the
+    # account was being read then.
+    covered = {account: (first, last) for account, first, last in db.execute(
+        select(BankTransaction.account, func.min(BankTransaction.posted_on),
+               func.max(BankTransaction.posted_on)).group_by(BankTransaction.account)).all()}
+    by_amount: defaultdict[tuple[str, int], list[tuple[UUID, date, str]]] = defaultdict(list)
+    for dep, account, posted, amount, reference, description in deposits:
+        by_amount[(account, amount)].append((dep, posted, f"{reference or ''} {description}"))
     used: set[UUID] = set()
     matches: list[dict[str, Any]] = []
     unmatched = []
 
-    def take(account: str, amount: int, earliest: date, latest: date) -> UUID | None:
-        for dep_id, posted in by_amount.get((account, amount), []):
-            if dep_id not in used and earliest <= posted <= latest:
+    def take(account: str, amount: int, earliest: date, latest: date,
+             reference: str = "") -> UUID | None:
+        for dep_id, posted, words in by_amount.get((account, amount), []):
+            if dep_id not in used and earliest <= posted <= latest and reference in words:
                 used.add(dep_id)
                 return dep_id
         return None
 
+    # Deposits that name a payout go first, so an equal amount can't take another payout's money.
+    named = {p.id: did for p in payouts if len(p.reference) >= MIN_REFERENCE and (
+        did := take(p.destination, p.amount_centavos, p.paid_on,
+                    p.paid_on + timedelta(days=REFERENCE_DAYS), p.reference))}
     for p in payouts:
         window = DEPOSIT_WINDOW.get(p.destination, 3)
-        did = take(p.destination, p.amount_centavos, p.paid_on, p.paid_on + timedelta(days=window))
+        did = named.get(p.id) or take(p.destination, p.amount_centavos, p.paid_on,
+                                      p.paid_on + timedelta(days=window))
         if did:
             matches.append({"seller_id": p.seller_id, "payout_id": p.id, "bank_txn_id": did,
                             "method": "exact"})
@@ -133,6 +155,8 @@ def match_deposits(db: Session, as_of: date) -> tuple[int, list[ExceptionDraft]]
     for items in by_channel.values():
         for a, b in zip(items, items[1:], strict=False):
             if a.id in combined or b.id in combined:
+                continue
+            if a.destination != b.destination or (b.paid_on - a.paid_on).days > COMBINED_DAYS:
                 continue
             window = DEPOSIT_WINDOW.get(b.destination, 3)
             did = take(b.destination, a.amount_centavos + b.amount_centavos, b.paid_on,
@@ -154,8 +178,10 @@ def match_deposits(db: Session, as_of: date) -> tuple[int, list[ExceptionDraft]]
     for p in unmatched:
         if p.id in combined:
             continue
-        window = DEPOSIT_WINDOW.get(p.destination, 3)
-        if p.paid_on + timedelta(days=window) < as_of:
+        due = p.paid_on + timedelta(days=DEPOSIT_WINDOW.get(p.destination, 3))
+        first, last = covered.get(p.destination, (date.max, date.min))
+        # Only say money is missing when the account's own statement covers those days.
+        if due < as_of and first <= p.paid_on and last >= due:
             where = "GCash" if p.destination == "gcash" else "bank account"
             drafts.append(ExceptionDraft(
                 kind="missing_deposit", key=str(p.id), severity="high",
@@ -179,6 +205,7 @@ def find_stuck_cod(db: Session, as_of: date) -> list[ExceptionDraft]:
         .where(Order.payment_method == "cod", Order.status == "completed",
                Order.completed_on <= cutoff, MoneyEvent.payout_id.is_(None))
         .group_by(Order.id)
+        .having(unpaid > 0)
     ).all()
     names = _channel_names(db)
     return [
@@ -202,7 +229,9 @@ def find_missing_refunds(db: Session) -> list[ExceptionDraft]:
     )
     rows = db.execute(
         select(Order.id, Order.external_id, Order.channel_id, Order.gross_centavos)
-        .where(Order.status == "returned", ~has_refund)
+        # Without any money recorded (Shopify sends orders only) there is no refund to look for.
+        .where(Order.status == "returned", ~has_refund,
+               select(MoneyEvent.id).where(MoneyEvent.order_id == Order.id).exists())
     ).all()
     names = _channel_names(db)
     return [
@@ -217,34 +246,51 @@ def find_missing_refunds(db: Session) -> list[ExceptionDraft]:
 
 
 def find_duplicate_fees(db: Session) -> list[ExceptionDraft]:
+    """The same charge more often than the order has sales. An order settled item by item has one
+    fee per item, and two different amounts aren't one fee charged twice."""
     rows = db.execute(
         select(MoneyEvent.order_id, MoneyEvent.type, MoneyEvent.channel_id,
-               func.count(), func.array_agg(MoneyEvent.id), func.min(MoneyEvent.amount_centavos))
+               MoneyEvent.amount_centavos, func.count(), func.array_agg(MoneyEvent.id))
         # Charges only: a fee given back with a refund isn't a second charge.
         .where(MoneyEvent.type.in_(FEE_TYPES), MoneyEvent.order_id.is_not(None),
                MoneyEvent.amount_centavos < 0)
-        .group_by(MoneyEvent.order_id, MoneyEvent.type, MoneyEvent.channel_id)
+        .group_by(MoneyEvent.order_id, MoneyEvent.type, MoneyEvent.channel_id,
+                  MoneyEvent.amount_centavos)
         .having(func.count() > 1)
+        .order_by(MoneyEvent.order_id, MoneyEvent.type, MoneyEvent.amount_centavos)
     ).all()
     if not rows:
         return []
     names = _channel_names(db)
+    order_ids = {r[0] for r in rows}
     orders = dict(db.execute(
-        select(Order.id, Order.external_id).where(Order.id.in_([r[0] for r in rows]))
+        select(Order.id, Order.external_id).where(Order.id.in_(order_ids))
+    ).all())
+    sales = dict(db.execute(
+        select(MoneyEvent.order_id, func.count())
+        .where(MoneyEvent.order_id.in_(order_ids), MoneyEvent.type == "sale",
+               MoneyEvent.amount_centavos > 0)
+        .group_by(MoneyEvent.order_id)
     ).all())
     label = {"shipping_fee_charged": "shipping fee", "transaction_fee": "transaction fee",
              "service_fee": "service fee", "commission": "commission"}
-    return [
-        ExceptionDraft(
-            kind="duplicate_fee", key=f"{oid}:{type_}", severity="high",
-            title=f"{names[cid]} charged the {label[type_]} {n} times on order {orders[oid]}",  # type: ignore[index]
-            amount_centavos=-int(fee) * (n - 1), channel_id=cid,
+    drafts: dict[str, ExceptionDraft] = {}
+    for oid, type_, cid, fee, n, ids in rows:
+        if oid is None:  # the query leaves these out; mypy can't tell
+            continue
+        extra = -int(fee) * (n - max(1, sales.get(oid, 0)))
+        key = f"{oid}:{type_}"
+        if extra <= 0 or key in drafts:
+            continue
+        drafts[key] = ExceptionDraft(
+            kind="duplicate_fee", key=key, severity="high",
+            title=f"{names[cid]} charged the {label[type_]} {n} times on order {orders[oid]}",
+            amount_centavos=extra, channel_id=cid,
             evidence={"order_ids": [str(oid)], "event_ids": [str(i) for i in ids]},
-            facts={"channel": names[cid], "order": orders[oid], "fee": label[type_],  # type: ignore[index]
-                   "times": n, "extra": format_php(-int(fee) * (n - 1))},
+            facts={"channel": names[cid], "order": orders[oid], "fee": label[type_],
+                   "times": n, "extra": format_php(extra)},
         )
-        for oid, type_, cid, n, ids, fee in rows
-    ]
+    return list(drafts.values())
 
 
 def find_unusual_payouts(db: Session) -> list[ExceptionDraft]:
@@ -265,11 +311,31 @@ def find_unusual_payouts(db: Session) -> list[ExceptionDraft]:
     return drafts
 
 
+def _refresh(row: ExceptionRow, d: ExceptionDraft, explanation: str, as_of: date) -> bool:
+    """Bring a known problem up to date. True if it had gone away by itself and is back.
+
+    One the seller resolved or ignored stays as they left it.
+    """
+    back = row.status == "resolved" and row.resolution_note == GONE
+    if row.status != "open" and not back:
+        return False
+    changed = (row.title, row.amount_centavos) != (d.title, d.amount_centavos)
+    if back or changed or row.explanation_method == "template":
+        row.explanation, row.explanation_method = explanation, "template"
+        row.explanation_route = None
+    row.title, row.amount_centavos, row.severity = d.title, d.amount_centavos, d.severity
+    row.evidence = d.evidence
+    if back:
+        row.status, row.resolved_at, row.resolution_note = "open", None, None
+        row.detected_on = as_of
+    return back
+
+
 def run_reconciliation(db: Session, seller_id: UUID, as_of: date | None = None) -> ReconSummary:
     from kita.ai.explainer import template_explanation
     from kita.domain.withholding import find_tax_issues
 
-    as_of = as_of or ledger_as_of(db) or date.today()
+    as_of = as_of or ledger_as_of(db) or manila_today()
     matched, deposit_drafts = match_deposits(db, as_of)
     drafts = (
         check_payout_sums(db) + deposit_drafts + find_stuck_cod(db, as_of)
@@ -277,14 +343,21 @@ def run_reconciliation(db: Session, seller_id: UUID, as_of: date | None = None) 
         + find_tax_issues(db, as_of)
     )
     found_keys = {(d.kind, d.key) for d in drafts}
+    known = {(r.kind, r.key): r for r in db.scalars(select(ExceptionRow))}
     created: list[UUID] = []
     for d in drafts:
+        explanation = template_explanation(d.kind, d.facts)
+        row = known.get((d.kind, d.key))
+        if row is not None:
+            if _refresh(row, d, explanation, as_of):
+                created.append(row.id)
+            continue
         stmt = (
             pg_insert(ExceptionRow)
             .values(
                 seller_id=seller_id, kind=d.kind, key=d.key, severity=d.severity, status="open",
                 title=d.title, amount_centavos=d.amount_centavos, channel_id=d.channel_id,
-                evidence=d.evidence, explanation=template_explanation(d.kind, d.facts),
+                evidence=d.evidence, explanation=explanation,
                 explanation_method="template", detected_on=as_of,
             )
             .on_conflict_do_nothing(index_elements=["seller_id", "kind", "key"])
@@ -293,6 +366,7 @@ def run_reconciliation(db: Session, seller_id: UUID, as_of: date | None = None) 
         new_id = db.execute(stmt).scalar()
         if new_id:
             created.append(new_id)
+    db.flush()
     open_rows = db.execute(
         select(ExceptionRow.id, ExceptionRow.kind, ExceptionRow.key)
         .where(ExceptionRow.status == "open")
@@ -303,7 +377,7 @@ def run_reconciliation(db: Session, seller_id: UUID, as_of: date | None = None) 
             update(ExceptionRow)
             .where(ExceptionRow.id.in_(stale))
             .values(status="resolved", resolved_at=datetime.now(UTC),
-                    resolution_note="no longer detected")
+                    resolution_note=GONE)
         )
     return ReconSummary(
         as_of=as_of, created=len(created), still_open=len(open_rows) - len(stale),

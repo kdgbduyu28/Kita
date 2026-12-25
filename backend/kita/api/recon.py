@@ -185,18 +185,20 @@ def ask_ai(
     return _exc_out(row)
 
 
-def _payout_rows(db: SellerDB, where: list[Any]) -> list[PayoutRowOut]:
+def _payout_rows(
+    db: SellerDB, where: list[Any], limit: int | None = 500
+) -> list[PayoutRowOut]:
     total = func.coalesce(func.sum(MoneyEvent.amount_centavos), 0)
     rows = db.execute(
-        select(Payout, Channel.display_name, total)
+        select(Payout, Channel.display_name, total, func.count(MoneyEvent.id))
         .join(Channel, Channel.id == Payout.channel_id)
         .outerjoin(MoneyEvent, MoneyEvent.payout_id == Payout.id)
         .where(*where)
         .group_by(Payout.id, Channel.display_name)
         .order_by(Payout.paid_on.desc(), Payout.external_id.desc())
-        .limit(500)
+        .limit(limit)
     ).all()
-    ids = [p.id for p, _, _ in rows]
+    ids = [r[0].id for r in rows]
     deposits = {
         m.payout_id: (m, t)
         for m, t in db.execute(
@@ -210,12 +212,13 @@ def _payout_rows(db: SellerDB, where: list[Any]) -> list[PayoutRowOut]:
         for pid in (e.evidence or {}).get("payout_ids", []):
             issues.setdefault(pid, []).append(e.kind)
     out = []
-    for p, name, events_total in rows:
+    for p, name, events_total, events in rows:
         dep = deposits.get(p.id)
         out.append(PayoutRowOut(
             id=p.id, channel_id=p.channel_id, channel_name=name, external_id=p.external_id,
             paid_on=p.paid_on, amount=p.amount_centavos, events_total=int(events_total),
-            gap=int(events_total) - p.amount_centavos,
+            # Without itemised payments (PayMongo) there is nothing to compare the payout with.
+            gap=int(events_total) - p.amount_centavos if events else 0,
             deposit=DepositOut(id=dep[1].id, posted_on=dep[1].posted_on,
                                amount=dep[1].amount_centavos, method=dep[0].method,
                                description=dep[1].description) if dep else None,
@@ -229,8 +232,11 @@ def list_payouts(
     db: SellerDB, channel_id: UUID | None = None,
     status: Literal["all", "issues"] = "all",
 ) -> list[PayoutRowOut]:
-    rows = _payout_rows(db, [Payout.channel_id == channel_id] if channel_id else [])
-    return [r for r in rows if r.issues or r.gap] if status == "issues" else rows
+    where = [Payout.channel_id == channel_id] if channel_id else []
+    if status == "all":
+        return _payout_rows(db, where)
+    # An old problem is still a problem: look through every payout, not the latest page.
+    return [r for r in _payout_rows(db, where, limit=None) if r.issues or r.gap]
 
 
 @router.get("/payouts/{payout_id}")

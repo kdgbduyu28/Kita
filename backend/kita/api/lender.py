@@ -3,7 +3,7 @@
 import hashlib
 import io
 import re
-from datetime import UTC, date, datetime, timedelta
+from datetime import UTC, date, datetime
 from typing import Any, Literal
 from uuid import UUID
 
@@ -17,8 +17,8 @@ from kita.auth.deps import CurrentUser, SellerDB
 from kita.auth.limits import client_ip
 from kita.db import seller_session, system_session
 from kita.domain.actions import create_share_link
-from kita.domain.capacity import borrowing_capacity
-from kita.domain.forecast import baseline_forecast, weekly_series
+from kita.domain.capacity import borrowing_capacity, verified_months
+from kita.domain.forecast import compute
 from kita.domain.reconciliation import ledger_as_of
 from kita.models import Channel, ExceptionRow, Forecast, Order, Seller, ShareLink, ShareView
 from kita.timeutil import manila_today
@@ -91,15 +91,11 @@ def _forecast(db: Session) -> ForecastOut:
         c.weeks.append(ForecastWeek(week_start=f.week_start, p10=f.p10, p50=f.p50, p90=f.p90))
     precomputed = bool(by)
     if not by:
-        weeks, series = weekly_series(db)
-        names = dict(db.execute(select(Channel.id, Channel.display_name)).all())
-        for cid, y in series.items():
-            lo, mid, hi = baseline_forecast(y, 13)
-            by[cid] = ChannelForecastOut(
-                channel_id=cid, channel_name=names.get(cid, "?"), model="seasonal-naive",
-                mape=None, weeks=[ForecastWeek(week_start=weeks[-1] + timedelta(weeks=i + 1),
-                                               p10=round(lo[i]), p50=round(mid[i]),
-                                               p90=round(hi[i])) for i in range(13)])
+        for c in compute(db):
+            by[c.channel_id] = ChannelForecastOut(
+                channel_id=c.channel_id, channel_name=c.channel_name, model=c.model, mape=c.mape,
+                weeks=[ForecastWeek(week_start=w, p10=c.p10[i], p50=c.p50[i], p90=c.p90[i])
+                       for i, w in enumerate(c.weeks)])
     channels = list(by.values())
     total: dict[date, list[int]] = {}
     for c in channels:
@@ -235,6 +231,7 @@ def build_report(link: ShareLink) -> LenderReport:
         seller = db.get(Seller, link.seller_id)
         as_of = ledger_as_of(db) or manila_today()
         cap = _capacity(db)
+        months = verified_months(db, as_of, link.months)
         sources = [
             {"channel": name, "kind": kind, "last_activity": str(last) if last else None}
             for name, kind, last in db.execute(
@@ -251,7 +248,6 @@ def build_report(link: ShareLink) -> LenderReport:
             ExceptionRow.status == "open",
             ExceptionRow.kind.in_(("payout_mismatch", "missing_deposit"))))
         fc = _forecast(db) if link.include_forecast else None
-    months = cap.months[-link.months:]
     return LenderReport(
         seller_name=seller.name if seller else "Seller", generated_at=datetime.now(UTC),
         expires_at=link.expires_at, as_of=as_of, data_sources=sources, verified_months=months,

@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from kita.models import BankTransaction, ExceptionRow, Payout, PayoutDepositMatch
@@ -38,18 +38,11 @@ def _month_key(d: date) -> str:
     return f"{d:%Y-%m}"
 
 
-def borrowing_capacity(db: Session, as_of: date) -> Capacity:
-    from kita.money import format_php
-
-    n_months = int(rule_value("capacity.history_months", as_of))
-    advance = float(rule_value("capacity.advance_rate", as_of))
-    term = int(rule_value("capacity.term_months", as_of))
-    floor = float(rule_value("capacity.stability_floor", as_of))
-
+def verified_months(db: Session, as_of: date, n_months: int) -> list[tuple[str, int]]:
+    """Deposits matched to payouts in each of the last full months, oldest first."""
     # Full months only: the current (partial) month is left out.
-    current = as_of.replace(day=1)
     months: list[str] = []
-    y, m = current.year, current.month
+    y, m = as_of.year, as_of.month
     for _ in range(n_months):
         m -= 1
         if m == 0:
@@ -66,7 +59,19 @@ def borrowing_capacity(db: Session, as_of: date) -> Capacity:
         k = _month_key(posted)
         if k in totals:
             totals[k] += amount
-    values = [totals[k] for k in months]
+    return list(totals.items())
+
+
+def borrowing_capacity(db: Session, as_of: date) -> Capacity:
+    from kita.money import format_php
+
+    n_months = int(rule_value("capacity.history_months", as_of))
+    advance = float(rule_value("capacity.advance_rate", as_of))
+    term = int(rule_value("capacity.term_months", as_of))
+    floor = float(rule_value("capacity.stability_floor", as_of))
+
+    months = verified_months(db, as_of, n_months)
+    values = [v for _, v in months]
     have = [v for v in values if v > 0]
     enough = len(have) >= 3
 
@@ -75,19 +80,23 @@ def borrowing_capacity(db: Session, as_of: date) -> Capacity:
     cv = statistics.pstdev(values) / mean if mean else 1.0
     stability = min(1.0, max(floor, 1 - cv))
 
-    start = date(int(months[0][:4]), int(months[0][5:]), 1)
-    total_payouts = db.scalar(select(func.count()).select_from(Payout).where(
-        Payout.paid_on >= start, Payout.paid_on < current)) or 0
+    start = date(int(months[0][0][:4]), int(months[0][0][5:]), 1)
+    end = as_of.replace(day=1)
+    in_window = {str(i) for i in db.scalars(select(Payout.id).where(
+        Payout.paid_on >= start, Payout.paid_on < end))}
+    total_payouts = len(in_window)
     problems = db.scalars(select(ExceptionRow).where(
         ExceptionRow.status == "open", ExceptionRow.kind.in_(PAYOUT_PROBLEMS))).all()
-    flagged = len({pid for e in problems for pid in (e.evidence or {}).get("payout_ids", [])})
+    flagged = len(in_window & {
+        pid for e in problems for pid in (e.evidence or {}).get("payout_ids", [])})
     reliability = (1 - flagged / total_payouts) if total_payouts else 0.0
 
     capacity = int(Decimal(verified) * Decimal(str(advance)) * Decimal(str(stability))
                    * Decimal(str(reliability)) * term) if enough else 0
     lines = [
         CapacityLine("Verified monthly cash", format_php(verified),
-                     f"median of deposits matched to payouts over {months[0]} to {months[-1]}"),
+                     "median of deposits matched to payouts over "
+                     f"{months[0][0]} to {months[-1][0]}"),
         CapacityLine("Stability", f"{stability:.2f}",
                      f"1 − coefficient of variation of those months, kept between {floor} and 1"),
         CapacityLine("Payout reliability", f"{reliability:.2f}",
@@ -97,5 +106,5 @@ def borrowing_capacity(db: Session, as_of: date) -> Capacity:
         CapacityLine("Borrowing capacity", format_php(capacity),
                      "verified × stability × reliability × advance rate × term"),
     ]
-    return Capacity(list(zip(months, values, strict=True)), verified, round(stability, 4),
-                    round(reliability, 4), advance, term, capacity, lines, enough)
+    return Capacity(months, verified, round(stability, 4), round(reliability, 4), advance, term,
+                    capacity, lines, enough)

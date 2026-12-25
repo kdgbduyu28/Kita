@@ -42,10 +42,12 @@ export function Payouts() {
                 <td className="px-4 py-2">{p.external_id}</td>
                 <td className="px-4 py-2 text-right tabular-nums">{formatPhp(p.amount)}</td>
                 <td className="px-4 py-2 text-xs">
-                  {p.deposit ? `${p.deposit.posted_on}${p.deposit.method === "combined" ? " (combined)" : ""}` : <span className="text-red-700">not found</span>}
+                  {p.deposit ? `${p.deposit.posted_on}${p.deposit.method === "combined" ? " (combined)" : ""}` : p.issues.includes("missing_deposit") ? <span className="text-red-700">not found</span> : <span className="muted">not seen yet</span>}
                 </td>
                 <td className="px-4 py-2 text-xs">
-                  {p.issues.length === 0 && p.gap === 0 ? (
+                  {p.issues.length === 0 && p.gap === 0 && p.events_total === 0 && p.amount !== 0 ? (
+                    <span className="muted">Not itemised</span>
+                  ) : p.issues.length === 0 && p.gap === 0 ? (
                     <span className="text-kita-700">Reconciled</span>
                   ) : (
                     <span className="text-amber-800">{p.issues.map((k) => KIND_LABELS[k] ?? k).join(", ") || `${formatPhp(p.gap)} gap`}</span>
@@ -98,7 +100,7 @@ function PayoutDrawer({ id, onClose }: { id: string; onClose: () => void }) {
             </ul>
             <p>
               Deposit:{" "}
-              {data.deposit ? `${formatPhp(data.deposit.amount)} on ${data.deposit.posted_on} · ${data.deposit.description}` : <span className="text-red-700">no matching deposit</span>}
+              {data.deposit ? `${formatPhp(data.deposit.amount)} on ${data.deposit.posted_on} · ${data.deposit.description}` : <span className={data.issues.includes("missing_deposit") ? "text-red-700" : "muted"}>no matching deposit</span>}
             </p>
             <p className="muted">{data.orders.length} orders in this payout</p>
           </div>

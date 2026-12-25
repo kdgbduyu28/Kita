@@ -76,8 +76,15 @@ class WeeklySummary:
         return asdict(self)
 
 
+def _amount(r: ExceptionRow) -> int:
+    """What a problem may be worth. A payout that came in too high has nothing to recover."""
+    if r.kind == "payout_mismatch":
+        return max(0, r.amount_centavos)
+    return abs(r.amount_centavos)
+
+
 def _money(rows: list[ExceptionRow]) -> int:
-    return sum(abs(r.amount_centavos) for r in rows if r.kind in MONEY_KINDS)
+    return sum(_amount(r) for r in rows if r.kind in MONEY_KINDS)
 
 
 def weekly_summary(db: Session, week_end: date) -> WeeklySummary:
@@ -96,12 +103,12 @@ def weekly_summary(db: Session, week_end: date) -> WeeklySummary:
     for r in still_open:
         groups[r.kind].append(r)
     by_kind = sorted(
-        (KindTotal(k, KIND_LABELS.get(k, k), len(v), sum(abs(r.amount_centavos) for r in v))
+        (KindTotal(k, KIND_LABELS.get(k, k), len(v), sum(map(_amount, v)))
          for k, v in groups.items()),
         key=lambda t: (t.kind not in MONEY_KINDS, -t.amount, t.kind),
     )
-    top = sorted((r for r in still_open if r.kind in MONEY_KINDS),
-                 key=lambda r: (-abs(r.amount_centavos), r.title))[:TOP]
+    top = sorted((r for r in still_open if r.kind in MONEY_KINDS and _amount(r)),
+                 key=lambda r: (-_amount(r), r.title))[:TOP]
 
     # The same date reconciliation uses, so the two never disagree about what is missing.
     as_of = ledger_as_of(db) or week_end
@@ -121,7 +128,7 @@ def weekly_summary(db: Session, week_end: date) -> WeeklySummary:
         open_count=len(still_open), open_amount=_money(still_open),
         open_by_kind=by_kind,
         top_open=[{"id": str(r.id), "kind": r.kind, "title": r.title,
-                   "amount": abs(r.amount_centavos), "since": manila_date(r.created_at)}
+                   "amount": _amount(r), "since": manila_date(r.created_at)}
                   for r in top],
         missing_2307s=missing, text="",
     )
