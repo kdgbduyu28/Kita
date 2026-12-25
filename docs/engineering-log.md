@@ -90,3 +90,21 @@ to `MCPServer` (the MCP server would not have started); the peso sign missing fr
 at the API port; one test using a shop name shorter than the validator allows.
 
 Still unverified: AI features against a real model (no Ollama installed), live connectors.
+
+## 2026-12-25 — Money accuracy pass
+
+A read-through of every path that turns a file or a payment into a peso amount. What changed:
+
+- *Reports.* One order on several rows (one per item, or a sale and later its refund) keeps every
+  row. A row that disagrees with the ledger is shown and left out instead of being dropped quietly.
+- *Live payments.* PayMongo and Xendit payments use Manila dates and their own ids, and only pesos
+  are accepted.
+- *Reconciliation.* A deposit that names a payout goes to that payout. A deposit is only "missing"
+  when the bank statement covers its dates. Open problems follow the data; closed ones reopen if
+  they come back, unless the seller closed them.
+- *One owed total.* Overview, forecast and the lender report share `owed_by_channel`.
+- *AI.* `kita/ai/amounts.py` checks explanations as well as copilot answers, and a number the model
+  typed into its own query or proposal is not evidence.
+
+**Not yet verified:** none of this has been run. It was written by reading; CI is the first run.
+Ledgers filled before this pass aren't repaired by it.

@@ -83,3 +83,46 @@ test("a sleeping server shows a waking page, then opens by itself", async ({ pag
   await expectAccessible(page);
   await expect(page.getByRole("button", { name: "Try the demo" })).toBeVisible({ timeout: 15_000 });
 });
+
+test("a sample report is read, checked and imported", async ({ page }) => {
+  await openDemo(page);
+  await openTab(page, "Channels");
+  const sample = page.getByRole("listitem").filter({ hasText: "Shopee income report, November" });
+  await sample.getByRole("button", { name: "Use this file" }).click();
+  const importRows = page.getByRole("button", { name: /^Import \d+ rows$/ });
+  const done = page.getByText(/^Imported \d+ rows/);
+  await expect(importRows.or(done)).toBeVisible({ timeout: 15_000 });
+  // On a second run against the same database Kita knows the file and only shows its result.
+  if (await importRows.isVisible()) {
+    await importRows.click();
+    // The demo's ledger already has November, so nothing may be counted twice.
+    await expect(done).toContainText("already in your ledger", { timeout: 15_000 });
+  }
+  await expect(done).toBeVisible();
+});
+
+test("payouts with problems open to show the gap", async ({ page }) => {
+  await openDemo(page);
+  await openTab(page, "Payouts");
+  await page.getByRole("checkbox", { name: "Only payouts with problems" }).check();
+  await page.getByRole("row").filter({ hasText: "Payout doesn't add up" }).first().click();
+  const drawer = page.getByRole("dialog", { name: "Payout details" });
+  await expect(drawer.getByText("Short by")).toBeVisible();
+  await expect(drawer.getByText("₱1,204.00")).toBeVisible();
+});
+
+test("a lender link opens the report and downloads it as a PDF", async ({ page }) => {
+  await openDemo(page);
+  await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Share" }).click();
+  await page.getByRole("textbox", { name: "Who is it for?" }).fill("Browser test");
+  await page.getByRole("button", { name: "Create link" }).click();
+  await expect(page.getByText("Link created.")).toBeVisible();
+  const url = await page.locator("code").innerText();
+
+  await page.goto(url);
+  await expect(page.getByRole("heading", { name: /Lakbay Bags/, level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Verified monthly cash" })).toBeVisible();
+  const download = page.waitForEvent("download");
+  await page.getByRole("link", { name: "Download PDF" }).click();
+  expect((await download).suggestedFilename()).toBe("kita-lender-report.pdf");
+});
