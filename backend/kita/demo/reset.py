@@ -8,7 +8,7 @@ from sqlalchemy import text
 from kita.config import get_settings
 from kita.db import system_session
 from kita.demo.generate import generate
-from kita.demo.seed import delete_demo, seed_demo
+from kita.demo.seed import delete_demo, refresh_statistics, seed_demo
 from kita.domain.reconciliation import run_reconciliation
 
 
@@ -21,6 +21,7 @@ def reset_demo(seed: int = 7, use_models: bool = False) -> tuple[UUID, dict[str,
         db.execute(text("SELECT pg_advisory_xact_lock(hashtext('kita-demo-reset'))"))
         delete_demo(db, [truth.slug])
         counts = seed_demo(db, truth, settings)
+        refresh_statistics(db)
         seller_id = db.execute(text("SELECT current_setting('kita.seller_id')::uuid")).scalar_one()
         recon = run_reconciliation(db, seller_id, as_of=truth.end)
         counts["exceptions"] = recon.created

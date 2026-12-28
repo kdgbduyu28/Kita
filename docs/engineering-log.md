@@ -129,3 +129,11 @@ with the ledger; the seller sees the missing rows and the change in the total be
 
 **Verified:** the import and repair tests (64) pass on Postgres 16. The page has not been opened in a
 browser.
+
+## 2026-12-28 — Rebuilding the demo: 19 s to 7 s
+
+`reset_demo` loads about 80,000 rows and then reconciles, forecasts and matches them in the same
+transaction. Autovacuum hadn't seen the rows yet, so Postgres still planned for empty tables: a join
+of payouts and money events ran as a nested loop, one payout at a time (0.38 s), where a hash join
+takes 0.02 s. `refresh_statistics` now runs `ANALYZE` right after loading. The nightly job and every
+test that starts from the demo gain from it. Times are from one Mac with two runs side by side.
