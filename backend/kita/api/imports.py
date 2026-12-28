@@ -1,5 +1,5 @@
 import hashlib
-from datetime import datetime
+from datetime import date, datetime
 from typing import Annotated, Any, Literal
 from uuid import UUID
 
@@ -11,7 +11,14 @@ from kita.ai.router import routes_for
 from kita.auth.deps import CurrentUser, SellerDB
 from kita.imports.detect import detect_mapping
 from kita.imports.importer import apply_import
-from kita.imports.read import UnreadableFile, read_table
+from kita.imports.read import Table, UnreadableFile, read_table
+from kita.imports.repair import (
+    RepairOutdated,
+    RepairPlan,
+    RepairRefused,
+    apply_repair,
+    plan_repair,
+)
 from kita.imports.schema import FIELD_HELP, Mapping, TargetField
 from kita.models import Channel, EvalCandidate, Import
 
@@ -38,6 +45,42 @@ class ImportOut(BaseModel):
     duplicate: bool = False
     error: str | None
     created_at: datetime
+
+
+class EarlierImportOut(BaseModel):
+    id: UUID
+    channel_id: UUID
+    filename: str
+    rows_total: int
+    created_at: datetime
+
+
+class MissingRowOut(BaseModel):
+    row: int
+    order: str
+    settled_on: date
+    amount: int
+
+
+class RepairOut(BaseModel):
+    """An earlier import compared with the ledger. Lists are cut at 50; the counts are not."""
+
+    import_id: UUID
+    plan_id: str
+    applied: bool
+    rows_total: int
+    rows_present: int
+    rows_missing: int
+    missing: list[MissingRowOut]
+    change: int
+    rows_conflicting: int
+    conflicts: list[dict[str, Any]]
+    rows_left_out: int
+    left_out: list[dict[str, Any]]
+
+
+class RepairIn(BaseModel):
+    plan_id: str
 
 
 class FieldInfo(BaseModel):
@@ -165,3 +208,72 @@ def confirm(db: SellerDB, import_id: UUID, mapping: Mapping) -> ImportOut:
     imp.rejected = result.rejected
     db.flush()
     return _out(imp, already_present=result.already_present)
+
+
+@router.get("/earlier")
+def earlier_imports(db: SellerDB) -> list[EarlierImportOut]:
+    """The latest 200 reports in the ledger. Whether one misses rows is only known by checking
+    it, so this makes no claim about them."""
+    rows = db.execute(
+        select(Import.id, Import.channel_id, Import.filename, Import.rows_total,
+               Import.created_at)  # not the files themselves
+        .where(Import.status == "imported").order_by(Import.created_at.desc()).limit(200)
+    ).all()
+    return [EarlierImportOut(id=r.id, channel_id=r.channel_id, filename=r.filename,
+                             rows_total=r.rows_total, created_at=r.created_at) for r in rows]
+
+
+def _imported(db: SellerDB, import_id: UUID, *, lock: bool = False
+              ) -> tuple[Import, Channel, Table, Mapping]:
+    imp = db.get(Import, import_id, with_for_update=True if lock else None)
+    channel = db.get(Channel, imp.channel_id) if imp else None
+    if imp is None or channel is None:
+        raise HTTPException(404, "import not found")
+    if imp.status != "imported" or not imp.mapping:
+        raise HTTPException(409, "this report hasn't been imported yet")
+    try:
+        table = read_table(imp.content, imp.filename)
+    except UnreadableFile as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return imp, channel, table, Mapping.model_validate(imp.mapping)
+
+
+def _repair_out(imp: Import, plan: RepairPlan, *, applied: bool) -> RepairOut:
+    return RepairOut(
+        import_id=imp.id, plan_id=plan.id, applied=applied, rows_total=plan.rows_total,
+        rows_present=plan.rows_present, rows_missing=len(plan.missing),
+        missing=[MissingRowOut(row=m.row, order=m.order, settled_on=m.settled_on, amount=m.amount)
+                 for m in plan.missing[:50]],
+        change=plan.change, rows_conflicting=len(plan.conflicts), conflicts=plan.conflicts[:50],
+        rows_left_out=len(plan.left_out), left_out=plan.left_out[:50],
+    )
+
+
+@router.get("/{import_id}/repair")
+def check_import(db: SellerDB, import_id: UUID) -> RepairOut:
+    """Compare an earlier import's stored file with the ledger. Changes nothing."""
+    imp, channel, table, mapping = _imported(db, import_id)
+    try:
+        plan = plan_repair(db, channel, table, mapping)
+    except RepairRefused as exc:
+        raise HTTPException(422, str(exc)) from exc
+    return _repair_out(imp, plan, applied=False)
+
+
+@router.post("/{import_id}/repair")
+def repair_import(db: SellerDB, import_id: UUID, body: RepairIn) -> RepairOut:
+    """Add the rows the check found missing, in one transaction."""
+    imp, channel, table, mapping = _imported(db, import_id, lock=True)
+    try:
+        plan = apply_repair(db, imp.seller_id, channel, imp.id, table, mapping, body.plan_id)
+    except RepairRefused as exc:
+        raise HTTPException(422, str(exc)) from exc
+    except RepairOutdated as exc:
+        raise HTTPException(409, str(exc)) from exc
+    if plan.additions:
+        imp.rows_total = plan.rows_total
+        imp.rows_imported = plan.rows_present + len(plan.missing)
+        imp.rejected = sorted(plan.left_out + plan.conflicts, key=lambda x: x["row"])
+        imp.rows_rejected = len(imp.rejected)
+        db.flush()
+    return _repair_out(imp, plan, applied=bool(plan.additions))
