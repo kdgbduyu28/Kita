@@ -181,7 +181,7 @@ class Recorded:
         return {t: a for t, a in g.amounts.items() if t not in held}
 
 
-def _recorded(db: Session, channel: Channel, ext_ids: set[str]) -> defaultdict[str, Recorded]:
+def recorded_money(db: Session, channel: Channel, ext_ids: set[str]) -> defaultdict[str, Recorded]:
     out: defaultdict[str, Recorded] = defaultdict(Recorded)
     if not ext_ids:
         return out
@@ -200,19 +200,14 @@ def _recorded(db: Session, channel: Channel, ext_ids: set[str]) -> defaultdict[s
     return out
 
 
-def apply_import(
-    db: Session, seller_id: UUID, channel: Channel, table: Table, mapping: Mapping
-) -> ImportResult:
-    result = ImportResult(total=len(table.rows))
-    lock_channel(db, channel.id)
+def read_rows(table: Table, mapping: Mapping
+              ) -> tuple[list[tuple[int, ParsedRow]], list[dict[str, Any]]]:
+    """A report's usable rows with their line numbers, and the rest with the reason for each."""
     id_column = mapping.get(F.order_external_id)
     id_index = (table.headers.index(id_column.source)
                 if id_column and id_column.source in table.headers else 0)
-
-    def reject(n: int, order: str, reason: str) -> None:
-        result.rejected.append({"row": n, "order": order[:MAX_ORDER_ID], "reason": reason})
-
     parsed: list[tuple[int, ParsedRow]] = []
+    rejected: list[dict[str, Any]] = []
     first_seen: dict[tuple[str, ...], int] = {}
     for i, cells in enumerate(table.rows):
         n = table.line_numbers[i] if table.line_numbers else table.header_row + 2 + i
@@ -220,14 +215,27 @@ def apply_import(
         try:
             row = parse_row(cells, table.headers, mapping)
         except RowError as exc:
-            reject(n, label, str(exc))
+            rejected.append(rejection(n, label, str(exc)))
             continue
         copy_of = first_seen.setdefault(tuple(cells), n)
         if copy_of != n:
-            reject(n, label, f"an exact copy of row {copy_of}, so it was counted once")
+            rejected.append(rejection(
+                n, label, f"an exact copy of row {copy_of}, so it was counted once"))
             continue
         parsed.append((n, row))
-    result.rows_ok = len(parsed)
+    return parsed, rejected
+
+
+def rejection(n: int, order: str, reason: str) -> dict[str, Any]:
+    return {"row": n, "order": order[:MAX_ORDER_ID], "reason": reason}
+
+
+def apply_import(
+    db: Session, seller_id: UUID, channel: Channel, table: Table, mapping: Mapping
+) -> ImportResult:
+    lock_channel(db, channel.id)
+    parsed, rejected = read_rows(table, mapping)
+    result = ImportResult(total=len(table.rows), rows_ok=len(parsed), rejected=rejected)
 
     if channel.kind == "tiktok" and channel.sync_cursor:
         # This shop has been connected: rows its live sync already recorded are not added again.
@@ -238,21 +246,21 @@ def apply_import(
             1 for i in seen for amount in parsed[i][1].amounts.values() if amount)
         parsed = [p for i, p in enumerate(parsed) if i not in seen]
 
-    recorded = _recorded(db, channel, {p.order_external_id for _, p in parsed})
+    recorded = recorded_money(db, channel, {p.order_external_id for _, p in parsed})
     accepted: list[tuple[Settlement, dict[str, int]]] = []
     for g in group_rows(parsed):
         try:
             new = recorded[g.order_external_id].new_amounts(g)
         except RowError as exc:
             for n in g.rows:
-                reject(n, g.order_external_id, str(exc))
+                result.rejected.append(rejection(n, g.order_external_id, str(exc)))
             result.rows_ok -= len(g.rows)
             continue
         result.already_present += len(g.amounts) - len(new)
         accepted.append((g, new))
     result.rejected.sort(key=lambda r: r["row"])
 
-    orders = _ensure_orders(db, seller_id, channel, accepted, recorded)
+    orders = ensure_orders(db, seller_id, channel, accepted, recorded)
     rows = []
     for g, new in accepted:
         for event_type, amount in new.items():
@@ -280,7 +288,7 @@ def apply_import(
     return result
 
 
-def _ensure_orders(
+def ensure_orders(
     db: Session, seller_id: UUID, channel: Channel,
     accepted: list[tuple[Settlement, dict[str, int]]], recorded: defaultdict[str, Recorded],
 ) -> dict[str, UUID]:
