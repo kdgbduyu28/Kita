@@ -107,4 +107,21 @@ A read-through of every path that turns a file or a payment into a peso amount. 
   typed into its own query or proposal is not evidence.
 
 **Not yet verified:** none of this has been run. It was written by reading; CI is the first run.
-Ledgers filled before this pass aren't repaired by it.
+Ledgers filled before this pass aren't repaired by it (see 2026-12-28).
+
+## 2026-12-28 — Repairing earlier report imports
+
+Before 25 December the importer kept one amount per order and type in a channel, so a second item
+or a later refund was lost. `kita/imports/repair.py` reads the stored file again and compares it
+with the ledger; the seller sees the missing rows and the change in the total before adding them.
+
+- *Matching.* Per order, date and type. The ledger is complete when it holds the report's total. It
+  is missing rows when it holds exactly one of the report's row amounts under the old `order:type`
+  key. Anything else is a conflict and nothing is added for that order.
+- *No list of "affected" imports.* Nothing stored says which version read a file, so Kita offers a
+  check for every earlier report instead of guessing.
+- *Exact copies of a row* count once, as in a new import; otherwise a repaired ledger would
+  conflict with the next overlapping report.
+- *Trace.* Added events carry `meta.repair` with the import and the day. No migration was needed.
+
+**Not yet verified:** written by reading; neither the tests nor the page have been run.
