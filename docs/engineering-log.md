@@ -122,6 +122,10 @@ with the ledger; the seller sees the missing rows and the change in the total be
   check for every earlier report instead of guessing.
 - *Exact copies of a row* count once, as in a new import; otherwise a repaired ledger would
   conflict with the next overlapping report.
+- *Order numbers.* Older imports kept `'123`, `="123"` and `123.00` as they stood in the file. New
+  imports now look an order up under those spellings too and use the ledger's, so an overlapping
+  report no longer counts it twice. An order that already stands under two is left out and shown.
 - *Trace.* Added events carry `meta.repair` with the import and the day. No migration was needed.
 
-**Not yet verified:** written by reading; neither the tests nor the page have been run.
+**Verified:** the import and repair tests (64) pass on Postgres 16. The page has not been opened in a
+browser.

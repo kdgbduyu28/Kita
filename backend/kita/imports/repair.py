@@ -26,6 +26,7 @@ from sqlalchemy.orm import Session
 
 from kita.connectors.settlements import lock_channel, synced_rows
 from kita.imports.importer import (
+    CHUNK,
     ParsedRow,
     RowError,
     Settlement,
@@ -33,6 +34,8 @@ from kita.imports.importer import (
     read_rows,
     recorded_money,
     rejection,
+    spellings,
+    two_numbers,
 )
 from kita.imports.read import Table
 from kita.imports.schema import FIELD_EVENT_TYPE, Mapping, TargetField
@@ -40,7 +43,6 @@ from kita.models import Channel, MoneyEvent, Order
 from kita.money import format_php
 from kita.timeutil import manila_today
 
-CHUNK = 2000  # stay well under Postgres' parameter limit
 Amounts = list[tuple[int, int]]  # (row number, centavos)
 
 
@@ -99,12 +101,6 @@ class Held:
     day: date
     source: str | None
     claimed: bool  # the live sync has tied it to a transaction
-
-
-def spellings(order_id: str) -> list[str]:
-    """How this order number may stand in the ledger. Older imports kept the quoting that
-    spreadsheets put around long numbers, and the decimals of numeric Excel cells."""
-    return [order_id, f"'{order_id}", f'="{order_id}"', f"{order_id}.00"]
 
 
 def _held(db: Session, channel: Channel, order_ids: set[str]) -> dict[str, list[Held]]:
@@ -215,8 +211,7 @@ def plan_repair(db: Session, channel: Channel, table: Table, mapping: Mapping) -
         rows = [(n, day) for day, items in days.items() for n, _ in items]
         try:
             if len(names) > 1:
-                raise RowError(f"this order is in your ledger under two numbers: "
-                               f"{' and '.join(names)}")
+                raise RowError(two_numbers(names))
             additions, by_row = _compare(ref, days, ledger.get(ref, []))
         except RowError as exc:
             plan.conflicts += [rejection(n, order_id, str(exc)) for n, _ in rows]
