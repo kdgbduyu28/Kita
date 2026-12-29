@@ -20,10 +20,13 @@ jobs:
       - name: Wake the API, then call /internal/tick
         env:
           API_ORIGIN: ${{ secrets.API_ORIGIN }}
+          WEB_ORIGIN: https://kita-ph-aa0.pages.dev
           KITA_INTERNAL_SECRET: ${{ secrets.KITA_INTERNAL_SECRET }}
         run: |
           # While the free service sleeps, Render's edge either holds a request until the app is up
-          # (about 30 s) or refuses it at once with 429 or 502. So wake it with a cheap GET first.
+          # (about 30 s) or refuses it at once with 429 or 502. It refuses GitHub's shared addresses far
+          # more often than visitors, so wake it the way a visitor does: a cheap GET through the web app.
+          # The secret below still goes straight to the API.
           request() {  # request <curl args>: sets $status, leaves the reply in body.txt and headers.txt
             : > headers.txt; : > body.txt
             status=$(curl -sS --max-time 90 -D headers.txt -o body.txt -w '%{http_code}' "$@") || true
@@ -42,7 +45,7 @@ jobs:
 
           awake=
           for delay in 15 30 60 120 240 240 0; do
-            request "$API_ORIGIN/api/v1/health"
+            request "$WEB_ORIGIN/api/v1/health"
             if [ "$status" = 200 ]; then awake=yes; break; fi
             if ! temporary || [ "$delay" = 0 ]; then break; fi
             pause "$delay"

@@ -42,7 +42,7 @@ To connect a TikTok Shop, also add the three `KITA_TIKTOK_*` values described in
 ## 4. GitHub secrets
 
 `KITA_DATABASE_URL`, `RENDER_DEPLOY_HOOK`, `API_ORIGIN` (the Render URL) and
-`KITA_INTERNAL_SECRET` (for the **Sync tick** workflow, which wakes the API and waits out Render's 429 and 502 replies first).
+`KITA_INTERNAL_SECRET` (for the **Sync tick** workflow, which wakes the API through the web app and waits out Render's 429 and 502 replies first; if the web address changes, change `WEB_ORIGIN` in `tick.yml` too).
 
 Cloudflare Pages also takes `VITE_TURNSTILE_SITE_KEY` (build-time) if you turn on Turnstile.
 
