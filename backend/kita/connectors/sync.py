@@ -21,6 +21,7 @@ from kita.connectors.base import (
     with_retries,
 )
 from kita.connectors.settlements import link_payouts, record_settlements
+from kita.imports.importer import known_spellings
 from kita.models import Channel, Listing, MoneyEvent, Order, OrderLine, Payout, SyncRun
 from kita.timeutil import manila_date
 
@@ -66,10 +67,28 @@ def _adopt_earlier(db: Session, channel: Channel, events: list[NEvent]) -> None:
     db.flush()
 
 
+def _plain_order_numbers(db: Session, channel: Channel, numbers: set[str]) -> None:
+    """Older report imports kept numbers as '123, ="123" or 123.00. Give those orders the plain
+    number the platform uses, so their sales are recognised and not counted a second time."""
+    for plain, names in known_spellings(db, channel, numbers).items():
+        if len(names) > 1 or names == [plain]:
+            continue  # under two numbers it isn't clear which is right: leave both
+        order = db.scalars(select(Order).where(
+            Order.channel_id == channel.id, Order.external_id == names[0])).one()
+        order.external_id = plain
+        for e in db.scalars(select(MoneyEvent).where(MoneyEvent.order_id == order.id)):
+            if e.external_key.startswith(f"{names[0]}:"):
+                e.external_key = plain + e.external_key[len(names[0]):]
+    db.flush()
+
+
 def upsert_batch(db: Session, channel: Channel, batch: Batch) -> tuple[int, int]:
     """Insert what's new; skip what's already there. Returns (created, duplicates)."""
     created = dupes = 0
     sid, cid = channel.seller_id, channel.id
+    if channel.kind == "tiktok":
+        _plain_order_numbers(db, channel, {o.external_id for o in batch.orders} | {
+            s.order_external_id for s in batch.settlements if s.order_external_id})
 
     for p in batch.payouts:
         r = db.execute(pg_insert(Payout).values(

@@ -125,6 +125,7 @@ with the ledger; the seller sees the missing rows and the change in the total be
 - *Order numbers.* Older imports kept `'123`, `="123"` and `123.00` as they stood in the file. New
   imports now look an order up under those spellings too and use the ledger's, so an overlapping
   report no longer counts it twice. An order that already stands under two is left out and shown.
+  The TikTok sync gives such an order its plain number before matching it.
 - *Trace.* Added events carry `meta.repair` with the import and the day. No migration was needed.
 
 **Verified:** the import and repair tests (64) pass on Postgres 16. The page has not been opened in a
