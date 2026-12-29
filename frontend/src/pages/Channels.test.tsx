@@ -72,3 +72,36 @@ it("shows why nothing was imported and keeps the columns open to fix", async () 
   expect(screen.getByText("And 59 more")).toBeInTheDocument();
   expect(screen.getByRole("button", { name: "Import 12 rows" })).toBeEnabled();
 });
+
+const DEMO = {
+  "/api/v1/auth/me": { user_id: "u", email: "d@x.com", is_demo: true, seller: { id: "s", name: "D", slug: "d" } },
+  "/api/v1/channels": [{ id: "c1", kind: "shopee", display_name: "Shopee", status: "active" }],
+  "/api/v1/imports/fields": [],
+  "/api/v1/demo/sample-reports": [{ name: "nov.csv", channel_kind: "shopee", description: "November" }],
+};
+
+it("says it is preparing a sample file, which can take a while", async () => {
+  const routed = routeFetch({ ...DEMO, "/api/v1/imports": { ...IMP, source: "sample" } });
+  let arrive: (r: Response) => void = () => {};
+  vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+    url.endsWith("/nov.csv") ? new Promise<Response>((r) => (arrive = r)) : routed(url, init));
+  renderApp(<AuthProvider><Channels /></AuthProvider>);
+  const button = await screen.findByRole("button", { name: "Use this file" });
+  await userEvent.click(button);
+  expect(await screen.findByText(/Preparing the sample file/)).toBeInTheDocument();
+  expect(button).toBeDisabled();
+  arrive(new Response("a,b"));
+  expect(await screen.findByText("Mapped by AI")).toBeInTheDocument();
+  expect(screen.queryByText(/Preparing the sample file/)).not.toBeInTheDocument();
+});
+
+it("doesn't import an error page when the sample file fails", async () => {
+  const fetchMock = routeFetch(DEMO); // the prefix also answers for the file, so make that one fail
+  const failing = vi.fn(async (url: string, init?: RequestInit) =>
+    url.endsWith("/nov.csv") ? new Response("busy", { status: 502 }) : fetchMock(url, init));
+  vi.stubGlobal("fetch", failing);
+  renderApp(<AuthProvider><Channels /></AuthProvider>);
+  await userEvent.click(await screen.findByRole("button", { name: "Use this file" }));
+  expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't get the sample file");
+  expect(failing.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false);
+});
