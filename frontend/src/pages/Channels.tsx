@@ -51,13 +51,24 @@ export function Channels() {
     onError: (e) => setError(e instanceof ApiError ? e.detail : "Import failed."),
   });
 
-  async function trySample(s: SampleFile) {
-    const ch = channels.data?.find((c) => c.kind === s.channel_kind);
-    if (!ch) return;
-    const res = await fetch(`/api/v1/demo/sample-reports/${s.name}`, { credentials: "same-origin" });
-    const blob = await res.blob();
-    upload.mutate({ channelId: ch.id, file: new File([blob], s.name), source: "sample" });
-  }
+  // The server writes the sample file on request, which takes about 10 seconds on the free plan.
+  const sample = useMutation({
+    mutationFn: async (s: SampleFile) => {
+      const res = await fetch(`/api/v1/demo/sample-reports/${s.name}`, { credentials: "same-origin" });
+      if (!res.ok) throw new Error(`sample file: ${res.status}`);
+      return new File([await res.blob()], s.name);
+    },
+    onMutate: () => {
+      setError(null);
+      setCurrent(null);
+    },
+    onSuccess: (file, s) => {
+      const ch = channels.data?.find((c) => c.kind === s.channel_kind);
+      if (ch) upload.mutate({ channelId: ch.id, file, source: "sample" });
+    },
+    onError: () => setError("Couldn't get the sample file. Please try again."),
+  });
+  const busy = sample.isPending || upload.isPending;
 
   return (
     <div className="space-y-6">
@@ -101,7 +112,7 @@ export function Channels() {
             {samples.data.map((s) => (
               <li key={s.name} className="flex items-center justify-between gap-3">
                 <span>{s.description}</span>
-                <button className="btn-ghost py-1" disabled={upload.isPending} onClick={() => void trySample(s)}>
+                <button className="btn-ghost py-1" disabled={busy} onClick={() => sample.mutate(s)}>
                   Use this file
                 </button>
               </li>
@@ -111,7 +122,9 @@ export function Channels() {
       )}
 
       {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-      {upload.isPending && <p className="muted">Reading your file…</p>}
+      <p role="status" className="muted">
+        {sample.isPending ? "Preparing the sample file… this can take 10 seconds or so." : upload.isPending ? "Reading your file…" : ""}
+      </p>
 
       {current && (
         <section className="card space-y-3">
