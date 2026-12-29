@@ -8,7 +8,7 @@ ledger is rejected with a reason, never dropped silently.
 
 import re
 from collections import defaultdict
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, date, datetime, time
 from typing import Any
 from uuid import UUID
@@ -27,6 +27,7 @@ from kita.timeutil import MANILA, manila_date
 
 F = TargetField
 MAX_ORDER_ID = 120
+CHUNK = 2000  # stay well under Postgres' parameter limit
 # How Excel shows a long number it has rounded: 5.78123E+17.
 _SHORTENED = re.compile(r"\d(\.\d+)?[eE]\+\d+")
 _ISO = re.compile(r"\d{4}-\d{2}-\d{2}")
@@ -75,6 +76,23 @@ def parse_order_id(text: str) -> str:
     if len(order_id) > MAX_ORDER_ID:
         raise RowError("the order number is too long; check which column it comes from")
     return order_id
+
+
+def spellings(order_id: str) -> list[str]:
+    """How this order number may stand in the ledger. Older imports kept the quoting that
+    spreadsheets put around long numbers, and the decimals of numeric Excel cells."""
+    return [order_id, f"'{order_id}", f'="{order_id}"', f"{order_id}.00"]
+
+
+def known_spellings(db: Session, channel: Channel, order_ids: set[str]) -> dict[str, list[str]]:
+    """The spellings under which each order already stands in the ledger, for those that do."""
+    names = sorted({s for o in order_ids for s in spellings(o)})
+    found: set[str] = set()
+    for start in range(0, len(names), CHUNK):
+        found.update(db.scalars(select(Order.external_id).where(
+            Order.channel_id == channel.id,
+            Order.external_id.in_(names[start : start + CHUNK]))))
+    return {o: known for o in order_ids if (known := [s for s in spellings(o) if s in found])}
 
 
 def parse_day(text: str, date_format: str) -> date:
@@ -181,7 +199,7 @@ class Recorded:
         return {t: a for t, a in g.amounts.items() if t not in held}
 
 
-def _recorded(db: Session, channel: Channel, ext_ids: set[str]) -> defaultdict[str, Recorded]:
+def recorded_money(db: Session, channel: Channel, ext_ids: set[str]) -> defaultdict[str, Recorded]:
     out: defaultdict[str, Recorded] = defaultdict(Recorded)
     if not ext_ids:
         return out
@@ -200,19 +218,14 @@ def _recorded(db: Session, channel: Channel, ext_ids: set[str]) -> defaultdict[s
     return out
 
 
-def apply_import(
-    db: Session, seller_id: UUID, channel: Channel, table: Table, mapping: Mapping
-) -> ImportResult:
-    result = ImportResult(total=len(table.rows))
-    lock_channel(db, channel.id)
+def read_rows(table: Table, mapping: Mapping
+              ) -> tuple[list[tuple[int, ParsedRow]], list[dict[str, Any]]]:
+    """A report's usable rows with their line numbers, and the rest with the reason for each."""
     id_column = mapping.get(F.order_external_id)
     id_index = (table.headers.index(id_column.source)
                 if id_column and id_column.source in table.headers else 0)
-
-    def reject(n: int, order: str, reason: str) -> None:
-        result.rejected.append({"row": n, "order": order[:MAX_ORDER_ID], "reason": reason})
-
     parsed: list[tuple[int, ParsedRow]] = []
+    rejected: list[dict[str, Any]] = []
     first_seen: dict[tuple[str, ...], int] = {}
     for i, cells in enumerate(table.rows):
         n = table.line_numbers[i] if table.line_numbers else table.header_row + 2 + i
@@ -220,14 +233,31 @@ def apply_import(
         try:
             row = parse_row(cells, table.headers, mapping)
         except RowError as exc:
-            reject(n, label, str(exc))
+            rejected.append(rejection(n, label, str(exc)))
             continue
         copy_of = first_seen.setdefault(tuple(cells), n)
         if copy_of != n:
-            reject(n, label, f"an exact copy of row {copy_of}, so it was counted once")
+            rejected.append(rejection(
+                n, label, f"an exact copy of row {copy_of}, so it was counted once"))
             continue
         parsed.append((n, row))
-    result.rows_ok = len(parsed)
+    return parsed, rejected
+
+
+def two_numbers(names: list[str]) -> str:
+    return f"this order is in your ledger under two numbers: {' and '.join(names)}"
+
+
+def rejection(n: int, order: str, reason: str) -> dict[str, Any]:
+    return {"row": n, "order": order[:MAX_ORDER_ID], "reason": reason}
+
+
+def apply_import(
+    db: Session, seller_id: UUID, channel: Channel, table: Table, mapping: Mapping
+) -> ImportResult:
+    lock_channel(db, channel.id)
+    parsed, rejected = read_rows(table, mapping)
+    result = ImportResult(total=len(table.rows), rows_ok=len(parsed), rejected=rejected)
 
     if channel.kind == "tiktok" and channel.sync_cursor:
         # This shop has been connected: rows its live sync already recorded are not added again.
@@ -238,21 +268,34 @@ def apply_import(
             1 for i in seen for amount in parsed[i][1].amounts.values() if amount)
         parsed = [p for i, p in enumerate(parsed) if i not in seen]
 
-    recorded = _recorded(db, channel, {p.order_external_id for _, p in parsed})
+    # Use the ledger's own spelling of an order number, so that its money is found and not added
+    # a second time under another one.
+    known = known_spellings(db, channel, {p.order_external_id for _, p in parsed})
+    usable: list[tuple[int, ParsedRow]] = []
+    for n, p in parsed:
+        names = known.get(p.order_external_id, [p.order_external_id])
+        if len(names) > 1:
+            result.rejected.append(rejection(n, p.order_external_id, two_numbers(names)))
+            result.rows_ok -= 1
+            continue
+        usable.append((n, replace(p, order_external_id=names[0])))
+    parsed = usable
+
+    recorded = recorded_money(db, channel, {p.order_external_id for _, p in parsed})
     accepted: list[tuple[Settlement, dict[str, int]]] = []
     for g in group_rows(parsed):
         try:
             new = recorded[g.order_external_id].new_amounts(g)
         except RowError as exc:
             for n in g.rows:
-                reject(n, g.order_external_id, str(exc))
+                result.rejected.append(rejection(n, g.order_external_id, str(exc)))
             result.rows_ok -= len(g.rows)
             continue
         result.already_present += len(g.amounts) - len(new)
         accepted.append((g, new))
     result.rejected.sort(key=lambda r: r["row"])
 
-    orders = _ensure_orders(db, seller_id, channel, accepted, recorded)
+    orders = ensure_orders(db, seller_id, channel, accepted, recorded)
     rows = []
     for g, new in accepted:
         for event_type, amount in new.items():
@@ -267,9 +310,9 @@ def apply_import(
                 "amount_centavos": amount, "occurred_on": g.settled_on,
                 "external_key": key, "meta": {"source": "import"},
             })
-    for start in range(0, len(rows), 2000):  # stay well under Postgres' parameter limit
+    for start in range(0, len(rows), CHUNK):
         stmt = (
-            pg_insert(MoneyEvent).values(rows[start : start + 2000])
+            pg_insert(MoneyEvent).values(rows[start : start + CHUNK])
             .on_conflict_do_nothing(index_elements=["channel_id", "external_key"])
             .returning(MoneyEvent.id)
         )
@@ -280,7 +323,7 @@ def apply_import(
     return result
 
 
-def _ensure_orders(
+def ensure_orders(
     db: Session, seller_id: UUID, channel: Channel,
     accepted: list[tuple[Settlement, dict[str, int]]], recorded: defaultdict[str, Recorded],
 ) -> dict[str, UUID]:

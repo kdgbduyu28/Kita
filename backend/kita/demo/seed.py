@@ -5,7 +5,7 @@ from collections.abc import Iterable, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import delete, insert, select
+from sqlalchemy import delete, insert, select, text
 from sqlalchemy.orm import Session
 
 from kita.auth.passwords import hash_password
@@ -120,6 +120,20 @@ def seed_demo(db: Session, truth: GroundTruth, settings: Settings) -> dict[str, 
     )
     counts["tax_certificates"] = _seed_certificates(db, sid, truth)
     return counts
+
+
+def refresh_statistics(db: Session) -> None:
+    """Tell Postgres about the rows just loaded, without waiting for autovacuum.
+
+    Until then it plans as if the tables were empty and joins them row by row, which made the
+    checks that follow many times slower. Only a table's owner may do this, so the seller's role
+    is put aside for a moment; `kita.seller_id` stays set.
+    """
+    db.execute(text("RESET ROLE"))
+    db.execute(text(
+        "ANALYZE kita.channels, kita.products, kita.listings, kita.orders, kita.order_lines, "
+        "kita.payouts, kita.money_events, kita.bank_transactions"))
+    db.execute(text("SET LOCAL ROLE kita_app"))
 
 
 def _seed_certificates(db: Session, sid: UUID, truth: GroundTruth) -> int:

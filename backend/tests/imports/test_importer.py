@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from datetime import date
+from datetime import UTC, date, datetime
 from uuid import UUID
 
 import pytest
@@ -181,3 +181,49 @@ def test_dates_from_excel_cells_and_with_offsets() -> None:
 def test_a_dash_means_zero() -> None:
     p = parse_row(["A1", "2026-11-02", "1000", "-", "–", "1000"], HEADERS, _mapping())
     assert p.amounts[F.commission] == 0 and p.net == 100_000
+
+
+def _respell(db: Session, order: str, spelled: str) -> None:
+    """Give an order the number an older import would have kept for it."""
+    o = db.scalars(select(Order).where(Order.external_id == order)).one()
+    for e in db.scalars(select(MoneyEvent).where(MoneyEvent.order_id == o.id)):
+        e.external_key = e.external_key.replace(order, spelled, 1)
+    o.external_id = spelled
+    db.flush()
+
+
+@pytest.mark.parametrize("spelled", ["'5781", '="5781"', "5781.00"])
+def test_an_order_an_older_import_spelled_differently_is_not_counted_twice(
+    make_seller: Callable[[str], UUID], spelled: str
+) -> None:
+    sid = make_seller("A")
+    sale = ["5781", "2026-11-02", "1000", "-80", "0", "920"]
+    refund = ["5781", "2026-11-09", "-200", "16", "0", "-184"]
+    with seller_session(sid) as db:
+        ch = _shop(db, sid)
+        apply_import(db, sid, ch, Table(HEADERS, [sale], 0), _mapping())
+        _respell(db, "5781", spelled)
+        result = apply_import(db, sid, ch, Table(HEADERS, [sale, refund], 0), _mapping())
+        assert (result.imported_events, result.already_present, result.rejected) == (2, 2, [])
+        assert db.scalar(select(func.sum(MoneyEvent.amount_centavos))) == 73_600
+        assert db.scalars(select(Order.external_id)).all() == [spelled]
+
+
+def test_an_order_already_under_two_numbers_is_rejected_with_the_reason(
+    make_seller: Callable[[str], UUID]
+) -> None:
+    sid = make_seller("A")
+    row = ["5781", "2026-11-02", "1000", "-80", "0", "920"]
+    with seller_session(sid) as db:
+        ch = _shop(db, sid)
+        apply_import(db, sid, ch, Table(HEADERS, [row], 0), _mapping())
+        _respell(db, "5781", "'5781")
+        db.add(Order(
+            seller_id=sid, channel_id=ch.id, external_id="5781",
+            placed_at=datetime(2026, 11, 2, 4, tzinfo=UTC), placed_on=date(2026, 11, 2),
+            status="completed", payment_method="ewallet", gross_centavos=100_000,
+            platform_voucher_centavos=0))
+        db.flush()
+        result = apply_import(db, sid, ch, Table(HEADERS, [row], 0), _mapping())
+        assert (result.rows_ok, result.imported_events) == (0, 0)
+        assert "under two numbers" in result.rejected[0]["reason"]

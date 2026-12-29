@@ -81,6 +81,28 @@ export interface ImportOut {
   error: string | null;
   created_at: string;
 }
+export interface EarlierImportOut {
+  id: string;
+  channel_id: string;
+  filename: string;
+  rows_total: number;
+  created_at: string;
+}
+export interface RowIssue { row: number; order: string; reason: string }
+export interface RepairOut {
+  import_id: string;
+  plan_id: string;
+  applied: boolean;
+  rows_total: number;
+  rows_present: number;
+  rows_missing: number;
+  missing: { row: number; order: string; settled_on: string; amount: number }[];
+  change: number;
+  rows_conflicting: number;
+  conflicts: RowIssue[];
+  rows_left_out: number;
+  left_out: RowIssue[];
+}
 export interface FieldInfo { field: string; help: string }
 export interface SampleFile { name: string; channel_kind: string; description: string }
 

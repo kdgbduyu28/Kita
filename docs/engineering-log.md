@@ -107,4 +107,34 @@ A read-through of every path that turns a file or a payment into a peso amount. 
   typed into its own query or proposal is not evidence.
 
 **Not yet verified:** none of this has been run. It was written by reading; CI is the first run.
-Ledgers filled before this pass aren't repaired by it.
+Ledgers filled before this pass aren't repaired by it (see 2026-12-28).
+
+## 2026-12-28 — Repairing earlier report imports
+
+Before 25 December the importer kept one amount per order and type in a channel, so a second item
+or a later refund was lost. `kita/imports/repair.py` reads the stored file again and compares it
+with the ledger; the seller sees the missing rows and the change in the total before adding them.
+
+- *Matching.* Per order, date and type. The ledger is complete when it holds the report's total. It
+  is missing rows when it holds exactly one of the report's row amounts under the old `order:type`
+  key. Anything else is a conflict and nothing is added for that order.
+- *No list of "affected" imports.* Nothing stored says which version read a file, so Kita offers a
+  check for every earlier report instead of guessing.
+- *Exact copies of a row* count once, as in a new import; otherwise a repaired ledger would
+  conflict with the next overlapping report.
+- *Order numbers.* Older imports kept `'123`, `="123"` and `123.00` as they stood in the file. New
+  imports now look an order up under those spellings too and use the ledger's, so an overlapping
+  report no longer counts it twice. An order that already stands under two is left out and shown.
+  The TikTok sync gives such an order its plain number before matching it.
+- *Trace.* Added events carry `meta.repair` with the import and the day. No migration was needed.
+
+**Verified:** the import and repair tests (64) pass on Postgres 16. The page has not been opened in a
+browser.
+
+## 2026-12-28 — Rebuilding the demo: 19 s to 7 s
+
+`reset_demo` loads about 80,000 rows and then reconciles, forecasts and matches them in the same
+transaction. Autovacuum hadn't seen the rows yet, so Postgres still planned for empty tables: a join
+of payouts and money events ran as a nested loop, one payout at a time (0.38 s), where a hash join
+takes 0.02 s. `refresh_statistics` now runs `ANALYZE` right after loading. The nightly job and every
+test that starts from the demo gain from it. Times are from one Mac with two runs side by side.

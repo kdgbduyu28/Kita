@@ -392,6 +392,28 @@ def test_report_first_then_connect(make_seller: Callable[[str], UUID]) -> None:
     assert upload(sid, cid, row).imported_events == 0
 
 
+@pytest.mark.parametrize("spelled", ["'5760001", '="5760001"', "5760001.00"])
+def test_an_order_number_an_older_import_kept_quoted(
+    make_seller: Callable[[str], UUID], spelled: str
+) -> None:
+    sid = make_seller("A")
+    cid = connected(sid)
+    upload(sid, cid, sale_row())
+    before = events(sid)
+    with seller_session(sid) as db:
+        order = db.scalars(select(Order)).one()
+        for e in db.scalars(select(MoneyEvent)):
+            e.external_key = e.external_key.replace("5760001", spelled, 1)
+        order.external_id = spelled
+    fake = FakeTikTok()
+    fake.add(statement("S1", 5), sale_txn())
+    sync(sid, cid, fake)
+    assert events(sid) == before
+    with seller_session(sid) as db:
+        assert db.scalars(select(Order.external_id)).all() == ["5760001"]
+    assert upload(sid, cid, sale_row()).imported_events == 0
+
+
 def test_connect_first_then_report(make_seller: Callable[[str], UUID]) -> None:
     sid = make_seller("A")
     cid = connected(sid)

@@ -3,6 +3,8 @@ import { useState } from "react";
 import { ApiError, api } from "../api/client";
 import type { ChannelOut, FieldInfo, ImportOut, Mapping, SampleFile } from "../api/types";
 import { useAuth } from "../auth/AuthProvider";
+import { EarlierReports } from "../components/EarlierReports";
+import { ImportCheck } from "../components/ImportCheck";
 import { LiveConnections } from "../components/LiveConnections";
 import { MappingReview } from "../components/MappingReview";
 import { TikTokCard } from "../components/TikTokCard";
@@ -125,6 +127,7 @@ export function Channels() {
                 {current.rows_rejected > 0 && ` ${current.rows_rejected} rows were left out:`}
               </p>
               <RejectedRows imp={current} />
+              {current.duplicate && <ImportCheck key={current.id} importId={current.id} />}
             </div>
           ) : (
             <>
@@ -137,6 +140,8 @@ export function Channels() {
           )}
         </section>
       )}
+
+      {!me?.is_demo && <EarlierReports channels={channels.data ?? []} />}
     </div>
   );
 }
